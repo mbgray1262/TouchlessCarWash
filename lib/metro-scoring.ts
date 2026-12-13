@@ -21,7 +21,9 @@
  *                                capped Google-rating term for unscored washes,
  *                                so they rank BELOW comparable scored washes but
  *                                metros with few scored washes still field a top-3)
- *   - Paint-Safe:           15  (verified badge = full; else granular paint_score)
+ *   - Paint-Safe:           15  (verified badge = full; else granular paint_score;
+ *                                not yet assessed = 0, except below the podium on
+ *                                /best pages — see rankMetroListings)
  *   - Google rating:        12  (minor factor)
  *   - Review volume:         8  (minor tie-breaker, log-scaled)
  *   - Data completeness:     5
@@ -69,6 +71,13 @@ export function earnsTrophy(
   return (listing.touchless_satisfaction_score ?? -1) >= GOOD_TIER_MIN;
 }
 
+// Paint-Safe points for a wash we have NOT assessed (too few paint-related reviews):
+// the median earned by assessed washes without the badge (8.9, Dec 2026). Zero would
+// treat "no data yet" as "unsafe" and rank, e.g., a 91 touchless score below a 72.
+// Opt-in, and for washes with a touchless score only, so unscored washes stay below
+// "Good" scored ones.
+const PAINT_UNASSESSED_POINTS = 9;
+
 /**
  * Score a single listing. Returns 0–100. PROPRIETARY-FIRST (see header).
  * (touchlessReviewCount kept for call-site compatibility; the Touchless
@@ -76,7 +85,7 @@ export function earnsTrophy(
  */
 export function scoreListing(
   listing: Listing,
-  _opts?: { touchlessReviewCount?: number },
+  opts?: { touchlessReviewCount?: number; typicalPaintIfUnassessed?: boolean },
 ): number {
   let score = 0;
   const rating = listing.rating ?? 0;
@@ -97,6 +106,8 @@ export function scoreListing(
     score += 15;
   } else if (listing.paint_score != null) {
     score += Math.min(Math.max(listing.paint_score, 0), 100) / 100 * 12; // capped < verified badge
+  } else if (opts?.typicalPaintIfUnassessed && tss != null) {
+    score += PAINT_UNASSESSED_POINTS;
   }
 
   // ── Google rating (12 max) — MINOR factor ───────────────────────────
@@ -115,6 +126,26 @@ export function scoreListing(
   score += completeness;
 
   return Math.round(score * 10) / 10; // One decimal place
+}
+
+/**
+ * The ranked list on a /best page: trophy-eligible washes, best first.
+ *
+ * The top 3 use the plain score, so they keep matching the 2026 trophies
+ * (best_of_rankings is frozen and owners display those awards). From #4 down, a
+ * wash with no paint assessment gets a typical paint score instead of zero.
+ *
+ * When the next year's trophies are recomputed, apply typicalPaintIfUnassessed to
+ * the whole list here AND in scripts/populate-best-of-rankings.mts together.
+ */
+export function rankMetroListings<T extends Listing>(listings: T[], topN = 10): T[] {
+  const byScore = (pool: T[], typicalPaintIfUnassessed: boolean) =>
+    pool
+      .map((l) => ({ l, s: scoreListing(l, { typicalPaintIfUnassessed }) }))
+      .sort((a, b) => b.s - a.s)
+      .map(({ l }) => l);
+  const ranked = byScore(listings.filter((l) => isTrophyEligible(l)), false);
+  return [...ranked.slice(0, 3), ...byScore(ranked.slice(3), true)].slice(0, topN);
 }
 
 /**

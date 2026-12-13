@@ -8,7 +8,7 @@ import { supabase, type Listing, type ReviewSnippet } from '@/lib/supabase';
 import { getStateSlug, slugify } from '@/lib/constants';
 import { METRO_AREAS, getMetroBySlug, haversineDistance, type MetroArea } from '@/lib/metro-areas';
 import { getMetroListings } from '@/lib/metro-queries';
-import { scoreListing, isTrophyEligible, earnsTrophy, type ScoredListing } from '@/lib/metro-scoring';
+import { scoreListing, isTrophyEligible, rankMetroListings, earnsTrophy, type ScoredListing } from '@/lib/metro-scoring';
 import { tssTier } from '@/lib/touchless-satisfaction';
 import { METRO_CONTENT, buildExpertGuide } from '@/lib/metro-content';
 import { OpenStatusBadge } from '@/components/OpenStatusBadge';
@@ -263,7 +263,7 @@ export default async function BestOfMetroPage({ params }: BestOfPageProps) {
   // fallback — if a metro has no genuine winner to crown, we don't publish an
   // empty "best of" page (redirect below; getQualifyingMetros keeps the sitemap
   // in lockstep so this is never a sitemapped URL).
-  const topListings = scored.filter((l) => isTrophyEligible(l)).slice(0, 10);
+  const topListings = rankMetroListings(scored);
   if (topListings.length === 0) {
     const primaryState = metro.states?.[0];
     const stateSlug = primaryState ? getStateSlug(primaryState) : null;
@@ -362,7 +362,7 @@ export default async function BestOfMetroPage({ params }: BestOfPageProps) {
     '@context': 'https://schema.org',
     '@type': 'ItemList',
     name: `${count} Best Touchless Car Washes in ${metro.displayName}`,
-    description: `Top-rated touchless car washes in the ${metro.name} metro area, ranked by ratings, reviews, and verified touchless confirmation.`,
+    description: `Top-rated touchless car washes in the ${metro.name} metro area, ranked by Touchless Satisfaction Score, paint safety, and customer reviews.`,
     numberOfItems: count,
     itemListElement: topListings.map((listing, idx) => ({
       '@type': 'ListItem',
@@ -808,38 +808,38 @@ export default async function BestOfMetroPage({ params }: BestOfPageProps) {
             <div className="grid sm:grid-cols-2 gap-4">
               <div className="bg-white rounded-xl p-5 border border-gray-200">
                 <div className="flex items-center gap-2 mb-2">
+                  <CheckCircle className="w-5 h-5 text-[#22C55E]" />
+                  <h3 className="font-semibold text-[#0F2744]">Touchless Satisfaction Score</h3>
+                </div>
+                <p className="text-sm text-gray-600">The biggest factor by far. It measures how happy customers are with the touchless wash itself, based on what they say about it in reviews.</p>
+              </div>
+              <div className="bg-white rounded-xl p-5 border border-gray-200">
+                <div className="flex items-center gap-2 mb-2">
+                  <Sparkles className="w-5 h-5 text-green-500" />
+                  <h3 className="font-semibold text-[#0F2744]">Paint Safety</h3>
+                </div>
+                <p className="text-sm text-gray-600">Washes whose reviewers consistently report no scratches or swirls rank higher, and the best earn our Paint-Safe badge.</p>
+              </div>
+              <div className="bg-white rounded-xl p-5 border border-gray-200">
+                <div className="flex items-center gap-2 mb-2">
                   <Star className="w-5 h-5 text-yellow-400 fill-yellow-400" />
                   <h3 className="font-semibold text-[#0F2744]">Google Ratings</h3>
                 </div>
-                <p className="text-sm text-gray-600">Higher-rated locations rank above lower-rated ones, weighted as the strongest quality signal.</p>
+                <p className="text-sm text-gray-600">A smaller factor. Overall star ratings can also reflect things like the attached gas station or store, so they count for less.</p>
               </div>
               <div className="bg-white rounded-xl p-5 border border-gray-200">
                 <div className="flex items-center gap-2 mb-2">
                   <MessageSquareQuote className="w-5 h-5 text-blue-500" />
                   <h3 className="font-semibold text-[#0F2744]">Review Volume</h3>
                 </div>
-                <p className="text-sm text-gray-600">More reviews mean more trust. A 4.5 with 200 reviews outranks a 4.5 with 10 reviews.</p>
-              </div>
-              <div className="bg-white rounded-xl p-5 border border-gray-200">
-                <div className="flex items-center gap-2 mb-2">
-                  <CheckCircle className="w-5 h-5 text-[#22C55E]" />
-                  <h3 className="font-semibold text-[#0F2744]">Touchless Confirmation</h3>
-                </div>
-                <p className="text-sm text-gray-600">Locations with customer reviews specifically mentioning touchless experience get a ranking boost.</p>
-              </div>
-              <div className="bg-white rounded-xl p-5 border border-gray-200">
-                <div className="flex items-center gap-2 mb-2">
-                  <Sparkles className="w-5 h-5 text-green-500" />
-                  <h3 className="font-semibold text-[#0F2744]">Customer Sentiment</h3>
-                </div>
-                <p className="text-sm text-gray-600">AI analysis of recent reviews identifies quality themes and generates a sentiment score that refines our rankings.</p>
+                <p className="text-sm text-gray-600">A minor factor that gives a small edge to washes with a longer track record of customer reviews.</p>
               </div>
               <div className="bg-white rounded-xl p-5 border border-gray-200">
                 <div className="flex items-center gap-2 mb-2">
                   <Award className="w-5 h-5 text-purple-500" />
                   <h3 className="font-semibold text-[#0F2744]">Listing Completeness</h3>
                 </div>
-                <p className="text-sm text-gray-600">Locations with photos, hours, contact info, and amenities listed rank higher than sparse listings.</p>
+                <p className="text-sm text-gray-600">A minor factor. Locations with photos, hours, a phone number, and amenities listed get a small boost.</p>
               </div>
             </div>
           </div>
