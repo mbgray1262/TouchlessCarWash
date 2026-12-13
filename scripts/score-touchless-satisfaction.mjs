@@ -31,6 +31,8 @@
  * 'other_service' / 'unclear' (bleed-over from soft-touch/self-serve bays at mixed
  * facilities). Sentiment 'positive' → pos, 'negative' → neg.
  *
+ * The same review saved by two mining runs counts once (scripts/lib/review-dedupe.mjs).
+ *
  * USAGE:
  *   node scripts/score-touchless-satisfaction.mjs --missing-only   # score only listings without a score (default-safe)
  *   node scripts/score-touchless-satisfaction.mjs --all            # (re)score every touchless listing from current snippets
@@ -41,6 +43,7 @@ import { createClient } from '@supabase/supabase-js';
 import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { groupSameReviews } from './lib/review-dedupe.mjs';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const env = readFileSync(resolve(repoRoot, '.env.local'), 'utf8')
@@ -143,30 +146,34 @@ async function aggregate(listingId) {
   let pos = 0, neg = 0;
   let recentPos = 0, recentNeg = 0, olderPos = 0, olderNeg = 0;
   const recentCutoff = Date.now() - TREND_RECENT_MONTHS * 30.44 * 24 * 60 * 60 * 1000;
+  const rows = [];
   for (let offset = 0; ; offset += 1000) {
     const { data, error } = await sb
       .from('review_snippets')
-      .select('sentiment, touchless_about, source, iso_date')
+      .select('id, review_id, reviewer_name, review_text, created_at, sentiment, touchless_about, source, iso_date')
       .eq('listing_id', listingId)
       .eq('is_touchless_evidence', true)
+      .order('id')
       .range(offset, offset + 999);
     if (error) throw error;
     if (!data || data.length === 0) break;
-    for (const s of data) {
-      if (EXCLUDED_SOURCES.has(s.source)) continue; // noisy markdown scrape — never score on it
-      // exclude evidence the Label step attributed to a non-touchless bay
-      if (s.touchless_about === 'other_service' || s.touchless_about === 'unclear') continue;
-      const isPos = s.sentiment === 'positive';
-      const isNeg = s.sentiment === 'negative';
-      if (isPos) pos++; else if (isNeg) neg++; else continue;
-      // trend windowing — only counts snippets with a parseable date
-      const t = s.iso_date ? Date.parse(s.iso_date) : NaN;
-      if (!Number.isNaN(t)) {
-        if (t >= recentCutoff) { if (isPos) recentPos++; else recentNeg++; }
-        else { if (isPos) olderPos++; else olderNeg++; }
-      }
-    }
+    // noisy markdown scrape — never score on it
+    rows.push(...data.filter((s) => !EXCLUDED_SOURCES.has(s.source)));
     if (data.length < 1000) break;
+  }
+  // Count each customer review once, even if two mining runs both saved it.
+  for (const [s] of groupSameReviews(rows)) {
+    // exclude evidence the Label step attributed to a non-touchless bay
+    if (s.touchless_about === 'other_service' || s.touchless_about === 'unclear') continue;
+    const isPos = s.sentiment === 'positive';
+    const isNeg = s.sentiment === 'negative';
+    if (isPos) pos++; else if (isNeg) neg++; else continue;
+    // trend windowing — only counts snippets with a parseable date
+    const t = s.iso_date ? Date.parse(s.iso_date) : NaN;
+    if (!Number.isNaN(t)) {
+      if (t >= recentCutoff) { if (isPos) recentPos++; else recentNeg++; }
+      else { if (isPos) olderPos++; else olderNeg++; }
+    }
   }
   return { pos, neg, recentPos, recentNeg, olderPos, olderNeg };
 }
