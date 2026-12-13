@@ -16,9 +16,9 @@ ssl_ctx = ssl.create_default_context()
 ssl_ctx.check_hostname = False
 ssl_ctx.verify_mode = ssl.CERT_NONE
 
-ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imd0ZXFpamRwcWptZ3hmbnl1aHZ5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzEzOTgzOTIsImV4cCI6MjA4Njk3NDM5Mn0.wGXXfGWax_wdQwFLIBZaZLH6-P580Zw6ROjXeSPlE78"
+ANON_KEY = "sb_publishable_rW8NNm3WZPwVo9oHI5jMBA__El13huw"
 SERVICE_KEY = os.environ.get("SUPABASE_SERVICE_KEY", "")
-SERPAPI_KEY = "55755336a910a993d54796e63ad15d1c9b8e74ee161a591f12ea5946bf136376"
+SERPAPI_KEY = os.environ["SERPAPI_KEY"]
 BASE = "https://gteqijdpqjmgxfnyuhvy.supabase.co"
 DRY_RUN = "--apply" not in sys.argv
 

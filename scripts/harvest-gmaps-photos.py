@@ -21,7 +21,7 @@ import asyncio, json, sys, os, re, datetime, ssl, urllib.request
 from crawl4ai import AsyncWebCrawler, BrowserConfig, CrawlerRunConfig, CacheMode
 
 SUPABASE_URL = 'https://gteqijdpqjmgxfnyuhvy.supabase.co'
-SUPABASE_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imd0ZXFpamRwcWptZ3hmbnl1aHZ5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzEzOTgzOTIsImV4cCI6MjA4Njk3NDM5Mn0.wGXXfGWax_wdQwFLIBZaZLH6-P580Zw6ROjXeSPlE78'
+SUPABASE_ANON = 'sb_publishable_rW8NNm3WZPwVo9oHI5jMBA__El13huw'
 SSL_CTX = ssl.create_default_context(); SSL_CTX.check_hostname = False; SSL_CTX.verify_mode = ssl.CERT_NONE
 
 SCRIPT_DIR = os.path.dirname(__file__)

@@ -10,7 +10,7 @@ Usage: GOOGLE_MAPS_API_KEY=xxx python3 scripts/backfill-place-ids-google.py [--l
 import os, json, ssl, sys, time, datetime, urllib.request, urllib.parse
 
 SUPABASE_URL='https://gteqijdpqjmgxfnyuhvy.supabase.co'
-SB='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imd0ZXFpamRwcWptZ3hmbnl1aHZ5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzEzOTgzOTIsImV4cCI6MjA4Njk3NDM5Mn0.wGXXfGWax_wdQwFLIBZaZLH6-P580Zw6ROjXeSPlE78'
+SB='sb_publishable_rW8NNm3WZPwVo9oHI5jMBA__El13huw'
 ctx=ssl.create_default_context(); ctx.check_hostname=False; ctx.verify_mode=ssl.CERT_NONE
 
 # Load key from env var or .env.local

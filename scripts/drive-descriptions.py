@@ -13,7 +13,7 @@ import json, os, ssl, sys, time, datetime, urllib.request, urllib.error
 ssl_ctx = ssl.create_default_context()
 ssl_ctx.check_hostname = False
 ssl_ctx.verify_mode = ssl.CERT_NONE
-ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imd0ZXFpamRwcWptZ3hmbnl1aHZ5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzEzOTgzOTIsImV4cCI6MjA4Njk3NDM5Mn0.wGXXfGWax_wdQwFLIBZaZLH6-P580Zw6ROjXeSPlE78"
+ANON = "sb_publishable_rW8NNm3WZPwVo9oHI5jMBA__El13huw"
 URL = "https://gteqijdpqjmgxfnyuhvy.supabase.co/functions/v1/generate-descriptions"
 LOG = os.path.join(os.path.dirname(__file__), "drive-descriptions.log")
 

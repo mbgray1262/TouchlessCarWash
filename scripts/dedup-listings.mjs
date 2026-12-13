@@ -16,7 +16,7 @@ const DRY_RUN = !process.argv.includes('--execute');
 
 const SUPABASE_URL = 'https://gteqijdpqjmgxfnyuhvy.supabase.co';
 const SUPABASE_ANON_KEY =
-  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imd0ZXFpamRwcWptZ3hmbnl1aHZ5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzEzOTgzOTIsImV4cCI6MjA4Njk3NDM5Mn0.wGXXfGWax_wdQwFLIBZaZLH6-P580Zw6ROjXeSPlE78';
+  'sb_publishable_rW8NNm3WZPwVo9oHI5jMBA__El13huw';
 
 const COLUMNS = 'id,name,slug,address,city,state,zip,phone,website,rating,review_count,is_approved,is_featured,is_touchless,latitude,longitude,hero_image,logo_photo,parent_chain,google_photo_url,google_logo_url,street_view_url,google_photos_count,google_description,google_subtypes,google_category,business_status,is_google_verified,google_maps_url,google_id,google_place_id,description,touchless_wash_types,equipment_brand,equipment_model,created_at';
 

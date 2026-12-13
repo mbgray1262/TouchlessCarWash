@@ -21,7 +21,7 @@ import asyncio, json, re, ssl, sys, os, csv, datetime, urllib.request
 from playwright.async_api import async_playwright
 
 SUPABASE_URL = 'https://gteqijdpqjmgxfnyuhvy.supabase.co'
-ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imd0ZXFpamRwcWptZ3hmbnl1aHZ5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzEzOTgzOTIsImV4cCI6MjA4Njk3NDM5Mn0.wGXXfGWax_wdQwFLIBZaZLH6-P580Zw6ROjXeSPlE78'
+ANON = 'sb_publishable_rW8NNm3WZPwVo9oHI5jMBA__El13huw'
 # Certificates MUST be verified: requests carry the service-role key.
 try:
     import certifi

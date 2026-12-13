@@ -3,7 +3,8 @@
 # Runs: enrich-from-google → backfill-amenities → suggest-hero-image → generate-descriptions
 # Listings stay is_approved=false throughout — Michael audits before bulk-approval.
 
-KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imd0ZXFpamRwcWptZ3hmbnl1aHZ5Iiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc3MTM5ODM5MiwiZXhwIjoyMDg2OTc0MzkyfQ.L6HkxvOjqGN0GFwUIF-ovbFsjZce61v9jaQRHEzFg0k'
+# Never hardcode this key: the repo is public.
+KEY="${SUPABASE_SERVICE_ROLE_KEY:?Set SUPABASE_SERVICE_ROLE_KEY first}"
 BASE='https://gteqijdpqjmgxfnyuhvy.supabase.co'
 LOG=/tmp/enrich_new.log
 

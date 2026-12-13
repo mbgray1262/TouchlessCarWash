@@ -3,7 +3,7 @@
 # Usage: ./scripts/drive-city-descriptions.sh <job_id>
 
 JOB_ID="${1:-b461ac9f-3163-4481-96de-78d48f01ae8d}"
-ANON_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imd0ZXFpamRwcWptZ3hmbnl1aHZ5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzEzOTgzOTIsImV4cCI6MjA4Njk3NDM5Mn0.wGXXfGWax_wdQwFLIBZaZLH6-P580Zw6ROjXeSPlE78"
+ANON_KEY="sb_publishable_rW8NNm3WZPwVo9oHI5jMBA__El13huw"
 URL="https://gteqijdpqjmgxfnyuhvy.supabase.co/functions/v1/generate-city-descriptions"
 COMPLETED=0
 FAILED=0
