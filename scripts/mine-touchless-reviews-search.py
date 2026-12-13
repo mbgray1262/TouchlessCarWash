@@ -22,9 +22,32 @@ from playwright.async_api import async_playwright
 
 SUPABASE_URL = 'https://gteqijdpqjmgxfnyuhvy.supabase.co'
 ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imd0ZXFpamRwcWptZ3hmbnl1aHZ5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzEzOTgzOTIsImV4cCI6MjA4Njk3NDM5Mn0.wGXXfGWax_wdQwFLIBZaZLH6-P580Zw6ROjXeSPlE78'
-SSL_CTX = ssl.create_default_context(); SSL_CTX.check_hostname = False; SSL_CTX.verify_mode = ssl.CERT_NONE
+# Certificates MUST be verified: requests carry the service-role key.
+try:
+    import certifi
+    SSL_CTX = ssl.create_default_context(cafile=certifi.where())
+except ImportError:
+    SSL_CTX = ssl.create_default_context()
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 LOG = os.path.join(SCRIPT_DIR, '_tmp_harvest_snippets.log')
+
+def _service_key():
+    """RLS lets the public ANON key insert new snippets, but not overwrite a copy of the
+    same review stored by a source outside its allow-list. One such row makes the whole
+    batch fail (42501), losing every review for that listing. The service-role key
+    avoids that. Read it from the environment or .env.local.
+    This repo is PUBLIC: never hardcode the key here."""
+    k = os.environ.get('SUPABASE_SERVICE_ROLE_KEY', '').strip()
+    if k: return k
+    try:
+        with open(os.path.join(SCRIPT_DIR, '..', '.env.local')) as f:
+            for line in f:
+                if line.startswith('SUPABASE_SERVICE_ROLE_KEY='):
+                    return line.split('=', 1)[1].strip().strip('"\'')
+    except FileNotFoundError: pass
+    return ''
+
+SERVICE_KEY = _service_key()
 
 # ── canonical keyword lists (same as last time) ──────────────────────────
 SEARCH_QUERY = 'touch OR touchless OR brushless OR laser OR touch-free OR scratch OR scratched OR swirl OR paint OR damage OR damaged OR chipped OR dent OR scuff'
@@ -80,7 +103,8 @@ def log(m):
     with open(LOG, 'a') as f: f.write(line + '\n')
 
 def sb(method, path, body=None):
-    h = {'apikey': ANON, 'Authorization': 'Bearer ' + ANON, 'Content-Type': 'application/json'}
+    key = SERVICE_KEY or ANON
+    h = {'apikey': key, 'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json'}
     if method in ('POST', 'PATCH'): h['Prefer'] = 'return=minimal,resolution=merge-duplicates'
     req = urllib.request.Request(SUPABASE_URL + path, data=json.dumps(body).encode() if body else None, headers=h, method=method)
     try:
@@ -173,7 +197,9 @@ async def harvest_one(page, listing, stats):
     _seen = set(); rows = [r for r in rows if not (r['review_id'] in _seen or _seen.add(r['review_id']))]
     if rows and not DRY:
         try: sb('POST', '/rest/v1/review_snippets?on_conflict=review_id', body=rows)
-        except Exception as e: log(f'  ⚠ {nm}: upsert {str(e)[:60]}')
+        except Exception as e:
+            # A failed save must not be reported as a success.
+            stats['fail'] += 1; log(f'  ❌ {nm}: SAVE FAILED, {len(rows)} reviews lost: {str(e)[:120]}'); return
     stats['ok'] += 1; stats['snip'] += len(rows); stats['tl_listings'] += (1 if tl_n >= 3 else 0)
     log(f"  ✓ {nm:<34} cards={len(reviews)} kept={len(rows)} touchless={tl_n} paint={paint_n}{' ★gate' if tl_n>=3 else ''}")
 
@@ -191,6 +217,8 @@ async def main():
     global DRY, SCROLLS, RELOADS
     DRY = '--dry' in args; SCROLLS = int(opt('--scrolls', '10')); RELOADS = int(opt('--reloads', '6'))
     headless = '--headless' in args
+    if not DRY and not SERVICE_KEY:
+        log('⚠ SUPABASE_SERVICE_ROLE_KEY not set; using the public key, so listings with the same review from another source may fail to save')
 
     targets = []
     if listing_id_arg:
@@ -245,6 +273,8 @@ async def main():
             try: await browser.close()
             except Exception: pass
     log(f'DONE ok={stats["ok"]} snippets={stats["snip"]} gate≥3={stats["tl_listings"]} zero={stats["zero"]} no_tab={stats["no_tab"]} fail={stats["fail"]} consent={stats["consent"]} no_search={stats["no_search"]}')
+    # One-off mode: fail loudly so the caller doesn't go on to score incomplete data.
+    if listing_id_arg and not stats['ok'] and not stats['zero']: sys.exit(1)
 
 if __name__ == '__main__':
     asyncio.run(main())

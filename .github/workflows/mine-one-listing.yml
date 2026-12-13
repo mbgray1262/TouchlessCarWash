@@ -81,17 +81,25 @@ jobs:
           SVC: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: |
           IFS=',' read -ra ARR <<< "${{ steps.targets.outputs.ids }}"
+          FAILED=0
           for id in "${ARR[@]}"; do
             [ -z "$id" ] && continue
             echo "=== Mining $id ==="
-            python3 scripts/mine-touchless-reviews-search.py --listing-id "$id" --headless --scrolls 18 --reloads 6 || echo "mine failed for $id"
+            # Each step runs only if the one before it worked: scoring half-labeled
+            # reviews would publish a wrong score.
             # AI label: Haiku sets is_touchless_evidence + sentiment + touchless_about in one pass
             # (the miner's regex is only a keyword pre-filter). Replaces label-touchless-snippets.mjs.
-            node scripts/ai-evaluate-touchless-evidence.mjs --apply --listing="$id" || echo "ai-label failed for $id"
-            node scripts/score-touchless-satisfaction.mjs --ids="$id" || echo "score failed for $id"
+            if python3 scripts/mine-touchless-reviews-search.py --listing-id "$id" --headless --scrolls 18 --reloads 6 \
+              && node scripts/ai-evaluate-touchless-evidence.mjs --apply --listing="$id" \
+              && node scripts/score-touchless-satisfaction.mjs --ids="$id"; then
+              echo "OK $id"
+            else
+              echo "::error::Review mining failed for $id (not scored)"; FAILED=1
+            fi
             # Dequeue: mark processed so the drain doesn't re-pick it up
             curl -s -X PATCH "${SB_URL}/rest/v1/listings?id=eq.$id" \
               -H "apikey: ${SVC}" -H "Authorization: Bearer ${SVC}" \
               -H "Content-Type: application/json" -H "Prefer: return=minimal" \
               -d '{"review_mine_status":"mined"}' || true
           done
+          exit $FAILED

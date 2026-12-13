@@ -88,8 +88,10 @@ async function worker(qu){ for(;;){ const b=qu.pop(); if(!b)return;
       if(!r.yes){ await db.from('review_snippets').update({is_touchless_evidence:false}).eq('id',r.id); flipped++; }
       else { await db.from('review_snippets').update({is_touchless_evidence:true,sentiment:r.sentiment,touchless_about:r.about}).eq('id',r.id); } // re-confirm sentiment+about on kept snippets
     }
-  }catch(e){ errs++; }
+  }catch(e){ errs++; console.error(`  batch failed: ${e.message}`); }
   if(++done%25===0) console.log(`  …${done}/${batches.length} batches | ${flipped} flipped to NOT-evidence | ${errs} errs`);
 }}
 const qu=[...batches]; await Promise.all(Array.from({length:POOL},()=>worker(qu)));
 console.log(`DONE: re-judged ${rows.length}; flipped ${flipped} to is_touchless_evidence=false (${errs} batch errors).`);
+// Unlabeled snippets would make the score wrong, so let callers see the failure.
+if(errs) process.exitCode = 1;
