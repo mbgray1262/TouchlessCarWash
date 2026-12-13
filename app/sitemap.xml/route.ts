@@ -20,6 +20,56 @@ import { bestNearby, INDEXABLE_MIN_EFFECTIVE } from '@/lib/nearby-augment';
 
 const VALID_STATE_CODES = new Set(US_STATES.map(s => s.code));
 
+// ISR — rebuild at most hourly. WITHOUT this line Next treats the handler as
+// fully static and Netlify caches the result for a YEAR, so a newly approved
+// listing stayed out of the sitemap until the next deploy. Admin edits also evict
+// it on demand (lib/revalidate-listing.ts, /api/revalidate), and the 15-min
+// health-check workflow requests it so the hourly rebuild happens without
+// waiting for a crawler.
+export const revalidate = 3600;
+
+/**
+ * Run a Supabase query that the sitemap cannot be correct without: retry brief
+ * failures, then THROW. Never treat an error as "no rows" here — that would
+ * publish a truncated sitemap. When a scheduled rebuild throws, Next keeps
+ * serving the previous good copy and tries again shortly after.
+ */
+async function must<T>(
+  label: string,
+  run: () => PromiseLike<{ data: T | null; error: { message: string } | null }>,
+): Promise<T> {
+  let message = '';
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    const { data, error } = await run();
+    if (!error && data != null) return data;
+    message = error?.message ?? 'no data returned';
+    if (attempt < 3) await new Promise((resolve) => setTimeout(resolve, attempt * 500));
+  }
+  throw new Error(`sitemap: ${label} failed: ${message}`);
+}
+
+/**
+ * The shared page helpers (getQualifyingMetros() etc.) swallow query errors and
+ * return []. Each live section always has entries, so an empty one means the
+ * query failed — throw, for the same reason as must().
+ */
+function nonEmpty<T>(label: string, rows: T[]): T[] {
+  if (rows.length === 0) throw new Error(`sitemap: ${label} came back empty`);
+  return rows;
+}
+
+/** IDs of public listings whose (potentially huge) JSON `column` is null. */
+async function publicListingIdsMissing(column: 'crawl_snapshot' | 'extracted_data'): Promise<Set<string>> {
+  const ids = new Set<string>();
+  for (let offset = 0; ; offset += 1000) {
+    const rows = await must<{ id: string }[]>(`${column} presence`, () =>
+      publicListings('id').is(column, null).order('id').range(offset, offset + 999),
+    );
+    for (const row of rows) ids.add(row.id);
+    if (rows.length < 1000) return ids;
+  }
+}
+
 export async function GET() {
   const baseUrl = 'https://touchlesscarwashfinder.com';
   const now = new Date().toISOString();
@@ -30,10 +80,10 @@ export async function GET() {
   // client-side using the same isThinListing() predicate used by the listing
   // detail page. This keeps the sitemap and per-page robots tags in lockstep.
   //
-  // We don't fetch crawl_snapshot / extracted_data themselves (too large) —
-  // instead we check presence via the .is('field', null) negation. Supabase-js
-  // doesn't support selecting "is null" computed columns, so we fetch both
-  // rows with non-null values via two queries and mark the listings accordingly.
+  // We don't fetch crawl_snapshot / extracted_data themselves: they are ~42 MB
+  // across the table, far too much to pull on every hourly rebuild. Supabase-js
+  // can't select "is null" computed columns, so we fetch the IDs where each is
+  // null and mark the listings accordingly.
   type SitemapRow = {
     id: string;
     slug: string;
@@ -71,17 +121,19 @@ export async function GET() {
   // sitemap lists exactly the combinations that return 200. Keyed "STATE||City".
   const cityFeatureCounts = new Map<string, Map<string, number>>();
   const PAGE_SIZE = 1000;
+  const missingSnapshot = await publicListingIdsMissing('crawl_snapshot');
+  const missingExtracted = await publicListingIdsMissing('extracted_data');
   let offset = 0;
   while (true) {
-    const { data: page } = await publicListings('id, slug, city, state, created_at, updated_at, latitude, longitude, rating, review_count, is_claimed, is_featured, parent_chain, google_description, hours, amenities, crawl_snapshot, extracted_data')
-      .range(offset, offset + PAGE_SIZE - 1);
-    if (!page || page.length === 0) break;
-    // Convert the heavy JSON fields to boolean flags immediately so we don't
-    // keep megabytes of snapshot/extracted JSON in memory for every listing.
+    // Ordered: without it Postgres may repeat or skip rows between pages.
+    const page = await must('listings', () =>
+      publicListings('id, slug, city, state, created_at, updated_at, latitude, longitude, rating, review_count, is_claimed, is_featured, parent_chain, google_description, hours, amenities')
+        .order('id')
+        .range(offset, offset + PAGE_SIZE - 1),
+    );
+    if (page.length === 0) break;
     for (const row of page) {
       const typed = row as SitemapRow & {
-        crawl_snapshot: unknown;
-        extracted_data: unknown;
         hours: Record<string, string> | null;
         amenities: string[] | null;
       };
@@ -100,8 +152,8 @@ export async function GET() {
         is_featured: typed.is_featured,
         parent_chain: typed.parent_chain,
         google_description: typed.google_description,
-        has_crawl_snapshot: typed.crawl_snapshot != null,
-        has_extracted_data: typed.extracted_data != null,
+        has_crawl_snapshot: !missingSnapshot.has(typed.id),
+        has_extracted_data: !missingExtracted.has(typed.id),
       });
       // Accumulate qualifying states for the unlimited / 24-hour hub pages.
       if (VALID_STATE_CODES.has(typed.state)) {
@@ -139,36 +191,40 @@ export async function GET() {
   const chainListingIds = allListings.filter(l => l.parent_chain).map(l => l.id);
   const snippetCountByListing = new Map<string, number>();
   const SNIPPET_PAGE = 1000;
-  let snipOffset = 0;
   // CRITICAL: chunk size MUST stay small (50). PostgREST/Supabase silently
   // drops IDs from the .in() filter when the URL gets long. 500-ID chunks
   // produced ~18KB URLs and dropped ~543 listings with touchless evidence
   // out of the sitemap. Verified by comparing chunked-aggregate against
   // per-listing exact-count queries. Do not raise this number.
   const ID_CHUNK = 50;
-  while (chainListingIds.length > 0) {
-    const chunkStart = snipOffset;
-    const chunkEnd = Math.min(snipOffset + ID_CHUNK, chainListingIds.length);
-    const idChunk = chainListingIds.slice(chunkStart, chunkEnd);
-    if (idChunk.length === 0) break;
+  const countSnippets = async (idChunk: string[]) => {
     // Paginate rows within the chunk — some listings may have 50+ snippets.
-    let rowOffset = 0;
-    while (true) {
-      const { data: rows } = await supabase
-        .from('review_snippets')
-        .select('listing_id')
-        .in('listing_id', idChunk)
-        .eq('is_touchless_evidence', true)
-        .range(rowOffset, rowOffset + SNIPPET_PAGE - 1);
-      if (!rows || rows.length === 0) break;
+    for (let rowOffset = 0; ; rowOffset += SNIPPET_PAGE) {
+      const rows = await must('review evidence', () =>
+        supabase
+          .from('review_snippets')
+          .select('listing_id')
+          .in('listing_id', idChunk)
+          .eq('is_touchless_evidence', true)
+          .order('id')
+          .range(rowOffset, rowOffset + SNIPPET_PAGE - 1),
+      );
       for (const r of rows) {
         snippetCountByListing.set(r.listing_id, (snippetCountByListing.get(r.listing_id) ?? 0) + 1);
       }
-      if (rows.length < SNIPPET_PAGE) break;
-      rowOffset += SNIPPET_PAGE;
+      if (rows.length < SNIPPET_PAGE) return;
     }
-    snipOffset = chunkEnd;
-    if (chunkEnd >= chainListingIds.length) break;
+  };
+  // A few chunks at a time: ~40 one-by-one round trips made the rebuild slow
+  // enough to risk the function time limit. Keep this low — the DB is a Micro.
+  const CHUNKS_AT_ONCE = 4;
+  for (let i = 0; i < chainListingIds.length; i += ID_CHUNK * CHUNKS_AT_ONCE) {
+    const batch: Promise<void>[] = [];
+    for (let c = 0; c < CHUNKS_AT_ONCE; c++) {
+      const idChunk = chainListingIds.slice(i + c * ID_CHUNK, i + (c + 1) * ID_CHUNK);
+      if (idChunk.length > 0) batch.push(countSnippets(idChunk));
+    }
+    await Promise.all(batch);
   }
 
   // Filter to only valid US states (prevents non-US listings from polluting
@@ -190,10 +246,9 @@ export async function GET() {
     return true;
   });
 
-  const { data: blogPosts } = await supabase
-    .from('blog_posts')
-    .select('slug, published_at')
-    .lte('published_at', now);
+  const blogPosts = await must('blog posts', () =>
+    supabase.from('blog_posts').select('slug, published_at').lte('published_at', now),
+  );
 
   // Derive unique states and cities from listings, tracking listing counts per city
   const stateSet = new Set<string>();
@@ -344,12 +399,12 @@ export async function GET() {
   // exact render/robots gate in lib/self-serve.ts, keeping sitemap ⟺ indexable.
   let selfServeUrls: string[] = [];
   if (SELF_SERVE_LIVE) {
-    const [ssTally, ssCities, ssListingsRes] = await Promise.all([
-      selfServeStateTally(),
-      qualifyingSelfServeCities(),
-      publicSelfServeListings('slug, state, city, is_touchless, updated_at, created_at').limit(10000),
+    const [ssTally, ssCities, ssListingRows] = await Promise.all([
+      selfServeStateTally().then((rows) => nonEmpty('self-serve states', rows)),
+      qualifyingSelfServeCities().then((rows) => nonEmpty('self-serve cities', rows)),
+      must('self-serve listings', () => publicSelfServeListings('slug, state, city, is_touchless, updated_at, created_at').limit(10000)),
     ]);
-    const ssListings = (ssListingsRes.data ?? []) as {
+    const ssListings = ssListingRows as {
       slug: string; state: string; city: string | null; is_touchless: boolean | null;
       updated_at: string | null; created_at: string | null;
     }[];
@@ -403,12 +458,12 @@ export async function GET() {
   // Mirrors the exact render/robots gate in lib/hand-wash.ts, keeping sitemap ⟺ indexable.
   let handWashUrls: string[] = [];
   if (HAND_WASH_LIVE) {
-    const [hwTally, hwCities, hwListingsRes] = await Promise.all([
-      handWashStateTally(),
-      qualifyingHandWashCities(),
-      publicHandWashListings('slug, state, city, is_touchless, is_self_service, updated_at, created_at').limit(10000),
+    const [hwTally, hwCities, hwListingRows] = await Promise.all([
+      handWashStateTally().then((rows) => nonEmpty('hand-wash states', rows)),
+      qualifyingHandWashCities().then((rows) => nonEmpty('hand-wash cities', rows)),
+      must('hand-wash listings', () => publicHandWashListings('slug, state, city, is_touchless, is_self_service, updated_at, created_at').limit(10000)),
     ]);
-    const hwListings = (hwListingsRes.data ?? []) as {
+    const hwListings = hwListingRows as {
       slug: string; state: string; city: string | null; is_touchless: boolean | null; is_self_service: boolean | null;
       updated_at: string | null; created_at: string | null;
     }[];
@@ -457,7 +512,7 @@ export async function GET() {
   // page uses to decide 200-vs-redirect, so the sitemap lists exactly the /best-hand-wash/<slug>
   // pages that 200.
   const handWashBestOfUrls = HAND_WASH_LIVE
-    ? (await getQualifyingHandWashMetros()).map((metro) => `  <url>
+    ? nonEmpty('hand-wash metros', await getQualifyingHandWashMetros()).map((metro) => `  <url>
     <loc>${baseUrl}/best-hand-wash/${metro.slug}</loc>
     <lastmod>${now}</lastmod>
     <changefreq>weekly</changefreq>
@@ -472,12 +527,12 @@ export async function GET() {
   // duplicate <loc>. Mirrors the exact render/robots gate in lib/detailing.ts (sitemap ⟺ indexable).
   let detailingUrls: string[] = [];
   if (DETAILING_LIVE) {
-    const [dTally, dCities, dListingsRes] = await Promise.all([
-      detailingStateTally(),
-      qualifyingDetailingCities(),
-      publicDetailingListings('slug, state, city, is_touchless, is_self_service, is_hand_wash, updated_at, created_at').limit(10000),
+    const [dTally, dCities, dListingRows] = await Promise.all([
+      detailingStateTally().then((rows) => nonEmpty('detailing states', rows)),
+      qualifyingDetailingCities().then((rows) => nonEmpty('detailing cities', rows)),
+      must('detailing listings', () => publicDetailingListings('slug, state, city, is_touchless, is_self_service, is_hand_wash, updated_at, created_at').limit(10000)),
     ]);
-    const dListings = (dListingsRes.data ?? []) as {
+    const dListings = dListingRows as {
       slug: string; state: string; city: string | null; is_touchless: boolean | null; is_self_service: boolean | null;
       is_hand_wash: boolean | null; updated_at: string | null; created_at: string | null;
     }[];
@@ -526,7 +581,7 @@ export async function GET() {
   // page uses to decide 200-vs-redirect, so the sitemap lists exactly the /best-detailing/<slug>
   // pages that 200.
   const detailingBestOfUrls = DETAILING_LIVE
-    ? (await getQualifyingDetailingMetros()).map((metro) => `  <url>
+    ? nonEmpty('detailing metros', await getQualifyingDetailingMetros()).map((metro) => `  <url>
     <loc>${baseUrl}/best-detailing/${metro.slug}</loc>
     <lastmod>${now}</lastmod>
     <changefreq>weekly</changefreq>
@@ -537,7 +592,7 @@ export async function GET() {
   // Retired blog slugs that 301-redirect elsewhere (see next.config.js
   // redirects) must not be advertised even though a published_at row lingers.
   const REDIRECTED_BLOG_SLUGS = new Set(['recommended-products']); // -> /shop
-  const blogUrls = (blogPosts || [])
+  const blogUrls = blogPosts
     .filter((post) => !REDIRECTED_BLOG_SLUGS.has(post.slug))
     .map((post) => {
       return `  <url>
@@ -553,7 +608,7 @@ export async function GET() {
   // lists exactly the metros whose /best/<slug> page renders 200 (index,
   // self-canonical). The page 308-redirects below 5; the old ad-hoc >=3
   // thin-filtered count here advertised metros the page redirected away.
-  const qualifyingMetros = await getQualifyingMetros();
+  const qualifyingMetros = nonEmpty('metros', await getQualifyingMetros());
   const bestOfUrls = qualifyingMetros.map((metro) => `  <url>
     <loc>${baseUrl}/best/${metro.slug}</loc>
     <lastmod>${now}</lastmod>
@@ -565,7 +620,7 @@ export async function GET() {
   // self-serve within radius AND >=1 best-of-eligible winner), the SAME function the page uses to
   // decide 200-vs-redirect, so the sitemap lists exactly the /best-self-serve/<slug> pages that 200.
   const selfServeBestOfUrls = SELF_SERVE_LIVE
-    ? (await getQualifyingSelfServeMetros()).map((metro) => `  <url>
+    ? nonEmpty('self-serve metros', await getQualifyingSelfServeMetros()).map((metro) => `  <url>
     <loc>${baseUrl}/best-self-serve/${metro.slug}</loc>
     <lastmod>${now}</lastmod>
     <changefreq>weekly</changefreq>
@@ -596,14 +651,12 @@ export async function GET() {
   // listings noindex and are omitted.
   const FEATURE_STATE_MIN = 3;
   const featureStateData = await Promise.all(
-    FEATURES.map((f) =>
-      supabase
-        .rpc('feature_state_counts', { p_filter_slug: f.slug })
-        .then(({ data }) => ({
-          slug: f.slug,
-          rows: (data as { state: string; count: number }[] | null) ?? [],
-        })),
-    ),
+    FEATURES.map(async (f) => ({
+      slug: f.slug,
+      rows: await must<{ state: string; count: number }[]>(`feature counts (${f.slug})`, () =>
+        supabase.rpc('feature_state_counts', { p_filter_slug: f.slug }),
+      ),
+    })),
   );
   const featureStateUrls: string[] = [];
   for (const { slug, rows } of featureStateData) {
@@ -635,11 +688,12 @@ export async function GET() {
   </url>`);
 
   // Get equipment brand counts to only include brands with listings
-  const { data: brandCounts } = await publicListings('equipment_brand')
-    .not('equipment_brand', 'is', null);
+  const brandCounts = await must('equipment brands', () =>
+    publicListings('equipment_brand').not('equipment_brand', 'is', null),
+  );
 
   const brandCountMap = new Map<string, number>();
-  for (const row of brandCounts || []) {
+  for (const row of brandCounts) {
     brandCountMap.set(row.equipment_brand, (brandCountMap.get(row.equipment_brand) ?? 0) + 1);
   }
 

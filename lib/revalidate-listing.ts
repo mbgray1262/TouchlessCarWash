@@ -30,7 +30,16 @@ export function listingPath(row: { slug: string; city: string; state: string }):
 }
 
 /**
- * Bust the Next Data Cache entry + rendered route cache for ONE listing.
+ * Evict /sitemap.xml so the next request rebuilds it. Which listings it contains
+ * depends on the same visibility flags an admin edit changes; without this it
+ * waits for the route's hourly ISR window.
+ */
+export function revalidateSitemap(): void {
+  try { revalidatePath('/sitemap.xml'); } catch { /* not in a request scope */ }
+}
+
+/**
+ * Bust the Next Data Cache entry + rendered route cache for ONE listing, plus the sitemap.
  * Does NOT purge the Netlify CDN — call purgeNetlifyCdn() once after a batch
  * (purgeCache clears the whole site edge cache, so one call covers everything).
  * Returns the canonical listing path.
@@ -41,6 +50,7 @@ export function revalidateListingCaches(row: { slug: string; city: string; state
   // fetch from the Data Cache so the next regeneration reads fresh flags.
   try { revalidateTag(listingTag(row.slug)); } catch { /* not in a request scope */ }
   try { revalidatePath(path); } catch { /* not in a request scope */ }
+  revalidateSitemap();
   return path;
 }
 

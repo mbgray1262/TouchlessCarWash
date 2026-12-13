@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { revalidatePath, revalidateTag } from 'next/cache';
-import { listingTag } from '@/lib/revalidate-listing';
+import { listingTag, revalidateSitemap } from '@/lib/revalidate-listing';
 
 /**
  * On-demand revalidation endpoint for admin tools.
@@ -30,6 +30,22 @@ export async function POST(request: NextRequest) {
     const segments = path.split('?')[0].split('/').filter(Boolean);
     if (segments[0] === 'state' && segments.length === 4) {
       revalidateTag(listingTag(segments[3]));
+      // An edit can approve/hide the listing, which adds/removes its sitemap URL.
+      revalidateSitemap();
+    }
+
+    // 1c. State and city hub pages: revalidatePath(path) above is not reliable.
+    // Next 13.5 tags a rendered page with its URL INCLUDING the query string, so
+    // when the cached copy was produced by an in-site link prefetch
+    // (`/state/texas/austin?_rsc=abc`) its tag never equals the plain path and the
+    // eviction silently matches nothing. The route-pattern tag has no URL in it
+    // and always matches. It evicts every page of that shape (each re-renders on
+    // its next visit), which is fine for these rare, hand-triggered calls —
+    // listing edits don't come through here, they have their own tag (1b).
+    if (segments[0] === 'state' && segments.length === 3) {
+      revalidatePath('/state/[state]/[city]', 'page');
+    } else if (segments[0] === 'state' && segments.length === 2) {
+      revalidatePath('/state/[state]', 'page');
     }
 
     // 2. Purge Netlify CDN edge cache (all pages — site is small enough)

@@ -23,6 +23,17 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      # The sitemap rebuilds at most hourly, but only when something requests it.
+      # Crawlers fetch it too rarely to rely on, so touch it here; otherwise
+      # Google would be handed a copy as old as the previous crawler visit.
+      # Best-effort: never fails the health check. Compressed, ~400 KB.
+      - name: Keep sitemap fresh
+        continue-on-error: true
+        run: |
+          curl --max-time 60 -sS --compressed -A "Mozilla/5.0 (HealthCheck)" -o /dev/null \
+            -w "sitemap -> code=%{http_code} size=%{size_download}\n" \
+            "https://touchlesscarwashfinder.com/sitemap.xml"
+
       - name: Probe production pages
         env:
           # Netlify build hook (a redeploy is the ONLY thing that reliably
