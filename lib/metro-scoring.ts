@@ -128,24 +128,59 @@ export function scoreListing(
   return Math.round(score * 10) / 10; // One decimal place
 }
 
+/** One saved award from best_of_rankings. */
+export interface SavedAward {
+  listing_id: string;
+  rank: number;
+}
+
 /**
  * The ranked list on a /best page: trophy-eligible washes, best first.
  *
- * The top 3 use the plain score, so they keep matching the 2026 trophies
- * (best_of_rankings is frozen and owners display those awards). From #4 down, a
+ * Saved winners lead. The yearly awards in best_of_rankings are frozen and owners
+ * display those badges, so a wash that won #1 stays above the washes it beat even if
+ * scores move during the year. A winner holds its place only while it still earns a
+ * trophy (earnsTrophy); otherwise it is ranked by score like everyone else. When a
+ * place has no winner (its wash is hidden, or none was awarded), a higher-scoring
+ * wash may take it; otherwise the winners below move up.
+ *
+ * The rest of the top 3 use the plain score, like the awards did. From #4 down, a
  * wash with no paint assessment gets a typical paint score instead of zero.
  *
  * When the next year's trophies are recomputed, apply typicalPaintIfUnassessed to
  * the whole list here AND in scripts/populate-best-of-rankings.mts together.
  */
-export function rankMetroListings<T extends Listing>(listings: T[], topN = 10): T[] {
+export function rankMetroListings<T extends Listing>(
+  listings: T[],
+  awards: SavedAward[] = [],
+  topN = 10,
+): T[] {
   const byScore = (pool: T[], typicalPaintIfUnassessed: boolean) =>
     pool
       .map((l) => ({ l, s: scoreListing(l, { typicalPaintIfUnassessed }) }))
       .sort((a, b) => b.s - a.s)
       .map(({ l }) => l);
   const ranked = byScore(listings.filter((l) => isTrophyEligible(l)), false);
-  return [...ranked.slice(0, 3), ...byScore(ranked.slice(3), true)].slice(0, topN);
+
+  const rankById = new Map(awards.map((a) => [a.listing_id, a.rank]));
+  const winners = ranked
+    .filter((l) => rankById.has(l.id) && earnsTrophy(l))
+    .sort((a, b) => rankById.get(a.id)! - rankById.get(b.id)!);
+  const others = ranked.filter((l) => !winners.includes(l));
+
+  const podium: T[] = [];
+  while (podium.length < 3 && (winners.length > 0 || others.length > 0)) {
+    const winner = winners[0];
+    const place = podium.length + 1;
+    const winnerIsNext =
+      winner != null &&
+      (rankById.get(winner.id)! <= place ||
+        others.length === 0 ||
+        scoreListing(winner) >= scoreListing(others[0]));
+    podium.push((winnerIsNext ? winners : others).shift()!);
+  }
+  const rest = ranked.filter((l) => !podium.includes(l));
+  return [...podium, ...byScore(rest, true)].slice(0, topN);
 }
 
 /**

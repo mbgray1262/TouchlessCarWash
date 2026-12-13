@@ -7,8 +7,8 @@ import { Badge } from '@/components/ui/badge';
 import { supabase, type Listing, type ReviewSnippet } from '@/lib/supabase';
 import { getStateSlug, slugify } from '@/lib/constants';
 import { METRO_AREAS, getMetroBySlug, haversineDistance, type MetroArea } from '@/lib/metro-areas';
-import { getMetroListings } from '@/lib/metro-queries';
-import { scoreListing, isTrophyEligible, rankMetroListings, earnsTrophy, type ScoredListing } from '@/lib/metro-scoring';
+import { getMetroListings, getRankedMetroListings } from '@/lib/metro-queries';
+import { earnsTrophy } from '@/lib/metro-scoring';
 import { tssTier } from '@/lib/touchless-satisfaction';
 import { METRO_CONTENT, buildExpertGuide } from '@/lib/metro-content';
 import { OpenStatusBadge } from '@/components/OpenStatusBadge';
@@ -109,11 +109,6 @@ function getNearbyMetros(currentSlug: string, limit = 6): MetroArea[] {
     .map((m) => m.metro);
 }
 
-// ── Rank sync ─────────────────────────────────────────────────────────
-// Keeps best_of_rankings in sync with the live-scored order so that the
-// listing detail page badge ("#2 Best in Denver") always matches what
-// is displayed on this page. Fire-and-forget — never blocks the render.
-
 // ── Static generation ─────────────────────────────────────────────────
 
 export async function generateStaticParams() {
@@ -127,16 +122,10 @@ export async function generateMetadata({ params }: BestOfPageProps): Promise<Met
   const metro = getMetroBySlug(params.slug);
   if (!metro) return { title: 'Not Found' };
 
-  const listings = await getMetroListings(metro);
-  // Count only trophy-eligible winners (scored + credible) — matches what the
-  // page actually crowns, so the title's number never overstates. Sort by score
-  // (touchlessReviewCount is unused by scoreListing) so we can tell whether the
-  // #1 wash actually EARNS the "Best" superlative (own score ≥ "Good").
-  const eligibleRanked = listings
-    .map((l) => ({ l, s: scoreListing(l) }))
-    .filter((x) => isTrophyEligible(x.l))
-    .sort((a, b) => b.s - a.s);
-  const count = Math.min(eligibleRanked.length, 10);
+  // Same ranked list the page renders (trophy-eligible only, saved winners first), so
+  // the title's number and its "Best" wording always match what's shown.
+  const ranked = await getRankedMetroListings(metro);
+  const count = ranked.length;
   const year = new Date().getFullYear();
 
   // No trophy-eligible winner → this metro is NOT in getQualifyingMetros() and
@@ -149,7 +138,7 @@ export async function generateMetadata({ params }: BestOfPageProps): Promise<Met
   // Touchless Score is below "Good"), we keep the page + ranked list but drop the
   // "Best" superlative in favor of a neutral "Top-Rated" frame — so we never call
   // a Fair/Mixed wash "the Best" in a title. See earnsTrophy.
-  const crowns = earnsTrophy(eligibleRanked[0].l);
+  const crowns = earnsTrophy(ranked[0]);
   const superlative = crowns ? 'Best' : 'Top-Rated';
 
   const month = new Date().toLocaleString('default', { month: 'long' });
@@ -247,23 +236,17 @@ export default async function BestOfMetroPage({ params }: BestOfPageProps) {
   const listingIds = allListings.map((l) => l.id);
   const touchlessReviewCounts = await getTouchlessReviewCounts(listingIds);
 
-  // Score and rank
-  const scored: ScoredListing[] = allListings.map((listing) => ({
-    ...listing,
-    score: scoreListing(listing, {
-      touchlessReviewCount: touchlessReviewCounts.get(listing.id) ?? 0,
-    }),
-    distanceMiles: listing.latitude != null && listing.longitude != null
-      ? Math.round(haversineDistance(metro.lat, metro.lng, listing.latitude, listing.longitude) * 10) / 10
-      : undefined,
-  }));
-  scored.sort((a, b) => b.score - a.score);
   // Trophy-eligible only: a "Best Touchless" winner must have our Touchless
   // Quality Score AND be credible on Google (rating>=4 & reviews>=20). No ungated
   // fallback — if a metro has no genuine winner to crown, we don't publish an
   // empty "best of" page (redirect below; getQualifyingMetros keeps the sitemap
   // in lockstep so this is never a sitemapped URL).
-  const topListings = rankMetroListings(scored);
+  const topListings = (await getRankedMetroListings(metro)).map((listing) => ({
+    ...listing,
+    distanceMiles: listing.latitude != null && listing.longitude != null
+      ? Math.round(haversineDistance(metro.lat, metro.lng, listing.latitude, listing.longitude) * 10) / 10
+      : undefined,
+  }));
   if (topListings.length === 0) {
     const primaryState = metro.states?.[0];
     const stateSlug = primaryState ? getStateSlug(primaryState) : null;
@@ -452,7 +435,7 @@ export default async function BestOfMetroPage({ params }: BestOfPageProps) {
               {count} {superlative} Touchless & Brushless Car Washes in the {metro.name} Area ({year})
             </h1>
             <p className="text-lg text-blue-100 leading-relaxed max-w-2xl mx-auto">
-              Ranked by Google ratings, customer reviews, and verified touchless confirmation.
+              Ranked by our Touchless Satisfaction Score, paint safety, and customer reviews.
               Every listing is confirmed brushless — no risk to your paint.
             </p>
             <p className="text-sm text-blue-200/70 mt-4">
@@ -885,8 +868,9 @@ export default async function BestOfMetroPage({ params }: BestOfPageProps) {
                   How often is this ranking updated?
                 </h3>
                 <p className="text-gray-600">
-                  Rankings are recalculated with each site update. Google ratings, review counts, and touchless
-                  verification data are refreshed regularly to keep the rankings current.
+                  We award the top three places once a year, and those winners keep their places until the next
+                  awards as long as they still qualify. The rest of the list is recalculated regularly as scores and
+                  reviews change.
                 </p>
               </div>
               <div>

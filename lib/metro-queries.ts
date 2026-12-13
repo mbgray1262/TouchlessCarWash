@@ -11,7 +11,7 @@ import { supabase, type Listing } from '@/lib/supabase';
 import { publicListings } from '@/lib/public-listings';
 import { METRO_AREAS, boundingBox, haversineDistance, type MetroArea } from '@/lib/metro-areas';
 import { isDislikedTouchless } from '@/lib/touchless-quality';
-import { isTrophyEligible } from '@/lib/metro-scoring';
+import { isTrophyEligible, rankMetroListings, type SavedAward } from '@/lib/metro-scoring';
 
 // Columns needed for scoring + display on the Best-Of page.
 export const BEST_OF_COLUMNS =
@@ -78,6 +78,19 @@ export const getMetroListings = cache(async (metro: MetroArea): Promise<Listing[
   // Drop washes whose touchless reviews are predominantly negative.
   const disliked = await getDislikedTouchlessIds(inRadius.map((l) => l.id));
   return inRadius.filter((l) => !disliked.has(l.id));
+});
+
+/**
+ * The ranked top 10 for a /best page, with the saved yearly winners in their awarded
+ * places. The page body and its metadata both use this, so title and list agree.
+ * If the awards can't be read, the list falls back to plain score order.
+ */
+export const getRankedMetroListings = cache(async (metro: MetroArea): Promise<Listing[]> => {
+  const [listings, { data: awards }] = await Promise.all([
+    getMetroListings(metro),
+    supabase.from('best_of_rankings').select('listing_id, rank').eq('metro_slug', metro.slug),
+  ]);
+  return rankMetroListings(listings, (awards ?? []) as SavedAward[]);
 });
 
 /** Lightweight count of washes in a metro radius (uses the cached query). */
