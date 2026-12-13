@@ -101,6 +101,14 @@ export function ListingMainColumn({
 
   return (
     <div className="lg:col-span-2 space-y-6">
+      {/* Photos lead the page: visitors want to see the place first. A lone photo stays
+          in the lower gallery section, where a full-width image doesn't push the score down. */}
+      {galleryPhotos.length > 1 && (
+        <section aria-label={`Photos of ${listing.name}`}>
+          <PhotoGalleryGrid photos={galleryPhotos} listingName={listing.name} strip />
+        </section>
+      )}
+
       {/* ── Multi-service listings: compact scorecard + tabbed reviews (see above) ── */}
       {multi && (
         <>
@@ -396,7 +404,7 @@ export function ListingMainColumn({
         </div>
       )}
 
-      {galleryPhotos.length > 0 && (
+      {galleryPhotos.length === 1 && (
         <div className="bg-white rounded-2xl border border-gray-200 p-6">
           <h2 className="text-lg font-bold text-[#0F2744] mb-4">Photos</h2>
           <PhotoGalleryGrid photos={galleryPhotos} listingName={listing.name} />

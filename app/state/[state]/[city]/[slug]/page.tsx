@@ -446,7 +446,13 @@ export default async function ListingDetailPage({ params }: ListingPageProps) {
     }
   }
 
-  const galleryPhotos = allGalleryPhotos.slice(0, 8);
+  // The photo row sits right under the banner, so the banner's own photo goes last
+  // there instead of repeating first.
+  const topPhotos = allGalleryPhotos.slice(0, 8);
+  const galleryPhotos = [
+    ...topPhotos.filter((p) => p !== heroImage),
+    ...topPhotos.filter((p) => p === heroImage),
+  ];
   const hours = listing.hours as Record<string, string> | null;
   // Open/closed status is now handled client-side by HoursStatusBadge
   // to use the user's local timezone instead of the server's UTC time
