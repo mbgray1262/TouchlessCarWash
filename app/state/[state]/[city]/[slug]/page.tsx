@@ -50,6 +50,7 @@ import {
 } from './listing-data';
 import {
   getTodayKey,
+  normalizeHours,
   isImageUrl,
   buildLocalBusinessSchema,
   buildBreadcrumbSchema,
@@ -59,6 +60,7 @@ import {
 import { ListingHero } from './ListingHero';
 import { ListingMainColumn } from './ListingMainColumn';
 import { ListingSidebar } from './ListingSidebar';
+import { ListingQuickInfo } from './ListingQuickInfo';
 import { ListingCrossLinks } from './ListingCrossLinks';
 
 // 1-hour ISR window, matching every other page. This is the site's
@@ -453,7 +455,7 @@ export default async function ListingDetailPage({ params }: ListingPageProps) {
     ...topPhotos.filter((p) => p !== heroImage),
     ...topPhotos.filter((p) => p === heroImage),
   ];
-  const hours = listing.hours as Record<string, string> | null;
+  const hours = normalizeHours(listing.hours);
   // Open/closed status is now handled client-side by HoursStatusBadge
   // to use the user's local timezone instead of the server's UTC time
 
@@ -561,6 +563,15 @@ export default async function ListingDetailPage({ params }: ListingPageProps) {
               galleryPhotos={galleryPhotos}
               equipmentVideos={equipmentVideos}
               faqs={faqs}
+              quickInfo={
+                <ListingQuickInfo
+                  listing={listing}
+                  hours={hours}
+                  todayKey={todayKey}
+                  streetViewUrl={streetViewUrl}
+                  viewOnGoogleUrl={viewOnGoogleUrl}
+                />
+              }
             />
 
             <ListingSidebar

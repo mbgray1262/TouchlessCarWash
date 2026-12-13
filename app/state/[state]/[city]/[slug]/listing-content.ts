@@ -22,6 +22,40 @@ export function getTodayKey(): string {
   return DAY_ORDER[new Date().getDay() === 0 ? 6 : new Date().getDay() - 1];
 }
 
+/**
+ * About 50 listings store this for all seven days: a garbled import (most likely of
+ * "open 24 hours"). Showing it would report "Closed" every afternoon, so drop it.
+ */
+const MIDNIGHT_TO_NOON = '12:00 AM - 12:00 PM';
+
+/**
+ * Opening hours with lower-case day keys, or null when there are none.
+ * Stored hours come from several importers: most use `monday`, some `Monday`
+ * (a few of those with the hours wrapped in a list), and a few are a list of
+ * "Monday: Open 24 hours" strings or one-day objects.
+ */
+export function normalizeHours(raw: unknown): Record<string, string> | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const entries: [string, unknown][] = Array.isArray(raw)
+    ? raw.flatMap((item): [string, unknown][] =>
+        typeof item === 'string'
+          ? [[item.split(':')[0], item.slice(item.indexOf(':') + 1)]]
+          : Object.entries(item ?? {}))
+    : Object.entries(raw);
+  const hours: Record<string, string> = {};
+  for (const [key, value] of entries) {
+    const day = key.trim().toLowerCase();
+    const text = (Array.isArray(value) ? value : [value]).filter((v) => typeof v === 'string').join(', ').trim();
+    if (DAY_ORDER.includes(day) && text && text !== MIDNIGHT_TO_NOON) hours[day] = text;
+  }
+  return Object.keys(hours).length > 0 ? hours : null;
+}
+
+/** Google Maps driving directions to the listing. */
+export function directionsUrl(listing: Listing): string {
+  return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${streetAddress(listing.address, listing.city, listing.state, listing.zip)}, ${listing.city}, ${listing.state} ${listing.zip}`)}`;
+}
+
 /** Hostnames configured in next.config.js remotePatterns — safe for next/image optimization. */
 const OPTIMIZED_HOSTS = new Set([
   'gteqijdpqjmgxfnyuhvy.supabase.co',

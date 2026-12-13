@@ -4,6 +4,7 @@
  * equipment, amenities, packages, memberships, savings calculator, extra
  * details, photo gallery, customer reviews, video, and FAQs.
  */
+import type { ReactNode } from 'react';
 import Link from 'next/link';
 import {
   Sparkles, ExternalLink, HelpCircle, ChevronDown, Droplet, CreditCard, Zap,
@@ -43,6 +44,8 @@ interface ListingMainColumnProps {
   galleryPhotos: string[];
   equipmentVideos: { id: string; title: string; brand: string | null }[];
   faqs: { q: string; a: string }[];
+  /** Phone-only hours/contact card, placed right under the photos. */
+  quickInfo: ReactNode;
 }
 
 export function ListingMainColumn({
@@ -58,6 +61,7 @@ export function ListingMainColumn({
   galleryPhotos,
   equipmentVideos,
   faqs,
+  quickInfo,
 }: ListingMainColumnProps) {
   // Self-serve-only listings must not show the touchless "Paint-Safe" framing.
   // The gauge/score/sentiment blocks self-suppress (no touchless data), but the
@@ -100,7 +104,9 @@ export function ListingMainColumn({
     : [];
 
   return (
-    <div className="lg:col-span-2 space-y-6">
+    // Without a photo row, the first child is the quick-info card, which is hidden from lg up;
+    // drop the next block's top margin there so it still lines up with the sidebar.
+    <div className={`lg:col-span-2 space-y-6 ${galleryPhotos.length > 1 ? '' : 'lg:[&>*:nth-child(2)]:!mt-0'}`}>
       {/* Photos lead the page: visitors want to see the place first. A lone photo stays
           in the lower gallery section, where a full-width image doesn't push the score down. */}
       {galleryPhotos.length > 1 && (
@@ -108,6 +114,8 @@ export function ListingMainColumn({
           <PhotoGalleryGrid photos={galleryPhotos} listingName={listing.name} strip />
         </section>
       )}
+
+      {quickInfo}
 
       {/* ── Multi-service listings: compact scorecard + tabbed reviews (see above) ── */}
       {multi && (

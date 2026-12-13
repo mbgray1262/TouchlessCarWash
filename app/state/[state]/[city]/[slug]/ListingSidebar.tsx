@@ -13,11 +13,12 @@ import SuggestEditModal from '@/components/SuggestEditModal';
 import VerificationPrompt, { type VerificationStats } from '@/components/VerificationPrompt';
 import { TrackableLink } from '@/components/TrackableLink';
 import { HoursStatusBadge } from '@/components/HoursStatusBadge';
+import { HoursTable } from '@/components/HoursTable';
 import { Button } from '@/components/ui/button';
 import type { Listing } from '@/lib/supabase';
 import { listingPrimaryWashType } from '@/lib/self-serve';
 import { streetAddress, hasStreetAddress } from '@/lib/utils';
-import { DAY_ORDER, DAY_LABELS } from './listing-content';
+import { directionsUrl } from './listing-content';
 import type { BestOfRanking } from './listing-data';
 
 const ListingMap = nextDynamic(() => import('@/components/ListingMap'), { ssr: false });
@@ -53,7 +54,8 @@ export function ListingSidebar({
 }: ListingSidebarProps) {
   return (
     <div className="space-y-5">
-      <div className="bg-white rounded-2xl border border-gray-200 p-5">
+      {/* Contact and hours are hidden below lg: ListingQuickInfo shows them near the top there. */}
+      <div className="hidden lg:block bg-white rounded-2xl border border-gray-200 p-5">
         <h2 className="text-sm font-bold text-[#0F2744] uppercase tracking-wide mb-4">Contact & Info</h2>
         <div className="space-y-3">
           <div className="flex items-start gap-3">
@@ -106,7 +108,7 @@ export function ListingSidebar({
         {(listing.address || (listing.latitude && listing.longitude)) && (
           <div className="mt-4 flex flex-col gap-2">
             <TrackableLink
-              href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${streetAddress(listing.address, listing.city, listing.state, listing.zip)}, ${listing.city}, ${listing.state} ${listing.zip}`)}`}
+              href={directionsUrl(listing)}
               listingId={listing.id}
               eventType="directions"
               target="_blank"
@@ -199,24 +201,14 @@ export function ListingSidebar({
         </div>
       )}
 
-      {hours && Object.keys(hours).length > 0 && (
-        <div className="bg-white rounded-2xl border border-gray-200 p-5">
+      {hours && (
+        <div className="hidden lg:block bg-white rounded-2xl border border-gray-200 p-5">
           <h2 className="text-sm font-bold text-[#0F2744] uppercase tracking-wide mb-4 flex items-center gap-2">
             <Clock className="w-4 h-4" />
             Hours of Operation
             <HoursStatusBadge hours={hours} />
           </h2>
-          <div className="space-y-1.5">
-            {DAY_ORDER.filter((d) => hours[d]).map((day) => (
-              <div
-                key={day}
-                className={`flex justify-between text-sm py-1.5 px-2 rounded-lg ${day === todayKey ? 'bg-[#22C55E]/10 font-semibold text-[#0F2744]' : 'text-gray-600'}`}
-              >
-                <span className="capitalize">{DAY_LABELS[day]}</span>
-                <span>{hours[day]}</span>
-              </div>
-            ))}
-          </div>
+          <HoursTable hours={hours} todayKey={todayKey} />
         </div>
       )}
 

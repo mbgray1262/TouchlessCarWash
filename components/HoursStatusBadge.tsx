@@ -46,7 +46,7 @@ export function HoursStatusBadge({ hours }: { hours: Record<string, string> }) {
 
   if (status === 'open') {
     return (
-      <span className="ml-auto text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+      <span className="ml-auto whitespace-nowrap text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
         Open Now
       </span>
     );
@@ -54,7 +54,7 @@ export function HoursStatusBadge({ hours }: { hours: Record<string, string> }) {
 
   if (status === 'closed') {
     return (
-      <span className="ml-auto text-xs font-semibold text-red-700 bg-red-50 border border-red-200 px-2 py-0.5 rounded-full">
+      <span className="ml-auto whitespace-nowrap text-xs font-semibold text-red-700 bg-red-50 border border-red-200 px-2 py-0.5 rounded-full">
         Closed
       </span>
     );
