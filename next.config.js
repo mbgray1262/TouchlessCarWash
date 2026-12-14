@@ -51,6 +51,17 @@ const nextConfig = {
         destination: '/blog/benefits-of-touchless-car-washes',
         permanent: true,
       },
+      // Duplicate listings merged into the copy that holds the Best-Of award.
+      {
+        source: '/state/missouri/kansas-city/otto-car-wash-6545-troost-ave-kansas-city-mo-64131-kansas-city-missouri',
+        destination: '/state/missouri/kansas-city/otto-car-wash-1',
+        permanent: true,
+      },
+      {
+        source: '/state/iowa/sioux-city/hamilton-touchless-2229-hamilton-blvd-sioux-city-ia-51104-sioux-city-iowa',
+        destination: '/state/iowa/sioux-city/hamilton-touchless',
+        permanent: true,
+      },
       // Listing slug renames — keep any pre-existing inbound links working.
       // (Same pattern can be reused if/when other long auto-generated slugs
       // get cleaned up; not retroactively renaming all of them per policy.)
