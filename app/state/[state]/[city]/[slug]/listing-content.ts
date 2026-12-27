@@ -222,6 +222,17 @@ function parsePrice(raw: unknown): number | null {
   return Number.isFinite(n) && n > 0 ? n : null;
 }
 
+/**
+ * A plan's stored price as it reads after the plan name. Most prices already say
+ * their period ("$25/month", "$99/year"), so only a bare amount gets "/month".
+ */
+export function planPriceText(raw: unknown): string {
+  const price = String(raw).trim();
+  const text = /^(starting at )?\$?\d[\d.,]*( USD)?$/i.test(price) ? `${price}/month` : price;
+  if (/^starting /i.test(text)) return ` s${text.slice(1)}`;
+  return /^\$\d/.test(text) || /^\d[\d.,]*\/month$/.test(text) ? ` at ${text}` : ` (${text})`;
+}
+
 // Pull only monthly-priced unlimited/membership plans for the savings calculator.
 export function monthlyMemberships(listing: Listing): { name: string; price: number }[] {
   const plans = Array.isArray(listing.extracted_data?.membership_plans)
@@ -329,7 +340,7 @@ export function buildFAQs(listing: Listing, hours: Record<string, string> | null
   if (membershipPlans.length > 0) {
     const planDetails = membershipPlans.map((p) => {
       let detail = p.name;
-      if (p.price) detail += ` at ${p.price}/month`;
+      if (p.price) detail += planPriceText(p.price);
       if (p.features && p.features.length > 0) detail += ` — includes ${p.features.slice(0, 3).join(', ')}`;
       return detail;
     }).join('; ');
