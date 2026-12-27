@@ -49,6 +49,28 @@ async function must<T>(
 }
 
 /**
+ * must() for a query that can match more than 1,000 rows. The database returns at
+ * most 1,000 rows per request WHATEVER .limit() says, and gives no error — a plain
+ * `.limit(10000)` here silently left ~900 self-serve listings out of the sitemap.
+ * `query` must build a fresh query each call; it is ordered by id and read in pages.
+ */
+async function mustAll<T>(
+  label: string,
+  query: () => {
+    order: (column: string) => {
+      range: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>;
+    };
+  },
+): Promise<T[]> {
+  const all: T[] = [];
+  for (let from = 0; ; from += 1000) {
+    const rows = await must<T[]>(label, () => query().order('id').range(from, from + 999));
+    all.push(...rows);
+    if (rows.length < 1000) return all;
+  }
+}
+
+/**
  * The shared page helpers (getQualifyingMetros() etc.) swallow query errors and
  * return []. Each live section always has entries, so an empty one means the
  * query failed — throw, for the same reason as must().
@@ -402,7 +424,7 @@ export async function GET() {
     const [ssTally, ssCities, ssListingRows] = await Promise.all([
       selfServeStateTally().then((rows) => nonEmpty('self-serve states', rows)),
       qualifyingSelfServeCities().then((rows) => nonEmpty('self-serve cities', rows)),
-      must('self-serve listings', () => publicSelfServeListings('slug, state, city, is_touchless, updated_at, created_at').limit(10000)),
+      mustAll('self-serve listings', () => publicSelfServeListings('slug, state, city, is_touchless, updated_at, created_at')),
     ]);
     const ssListings = ssListingRows as {
       slug: string; state: string; city: string | null; is_touchless: boolean | null;
@@ -461,7 +483,7 @@ export async function GET() {
     const [hwTally, hwCities, hwListingRows] = await Promise.all([
       handWashStateTally().then((rows) => nonEmpty('hand-wash states', rows)),
       qualifyingHandWashCities().then((rows) => nonEmpty('hand-wash cities', rows)),
-      must('hand-wash listings', () => publicHandWashListings('slug, state, city, is_touchless, is_self_service, updated_at, created_at').limit(10000)),
+      mustAll('hand-wash listings', () => publicHandWashListings('slug, state, city, is_touchless, is_self_service, updated_at, created_at')),
     ]);
     const hwListings = hwListingRows as {
       slug: string; state: string; city: string | null; is_touchless: boolean | null; is_self_service: boolean | null;
@@ -530,7 +552,7 @@ export async function GET() {
     const [dTally, dCities, dListingRows] = await Promise.all([
       detailingStateTally().then((rows) => nonEmpty('detailing states', rows)),
       qualifyingDetailingCities().then((rows) => nonEmpty('detailing cities', rows)),
-      must('detailing listings', () => publicDetailingListings('slug, state, city, is_touchless, is_self_service, is_hand_wash, updated_at, created_at').limit(10000)),
+      mustAll('detailing listings', () => publicDetailingListings('slug, state, city, is_touchless, is_self_service, is_hand_wash, updated_at, created_at')),
     ]);
     const dListings = dListingRows as {
       slug: string; state: string; city: string | null; is_touchless: boolean | null; is_self_service: boolean | null;
