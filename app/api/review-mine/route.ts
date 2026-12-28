@@ -1,4 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { requireAdmin } from '@/lib/require-admin';
+
+export const dynamic = 'force-dynamic';
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const SUPABASE_ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
@@ -10,13 +13,18 @@ const ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY;
  * Injects API keys from environment variables so they never touch the browser.
  */
 export async function POST(req: NextRequest) {
+  const denied = await requireAdmin(req);
+  if (denied) return denied;
+
   const body = await req.json();
 
   const res = await fetch(`${SUPABASE_URL}/functions/v1/review-mine`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+      apikey: SUPABASE_ANON_KEY,
+      // The edge function runs its own admin check on this token.
+      Authorization: req.headers.get('authorization')!,
     },
     body: JSON.stringify({
       ...body,

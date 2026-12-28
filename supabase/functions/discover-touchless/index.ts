@@ -1,4 +1,5 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { keylessPhotoUrls } from '../_shared/google-photo.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -719,18 +720,6 @@ async function getPlaceDetails(
   }
 }
 
-/** Extract Google Place photo URLs from photo references. */
-function getPhotoUrls(
-  photos: Array<{ name: string; widthPx: number; heightPx: number }> | undefined,
-  googleApiKey: string,
-): string[] {
-  if (!photos?.length) return [];
-  return photos.slice(0, 10).map(
-    (p) =>
-      `https://places.googleapis.com/v1/${p.name}/media?maxHeightPx=800&maxWidthPx=1200&key=${googleApiKey}`,
-  );
-}
-
 /** Map Google priceLevel to a human-readable string. */
 function mapPriceLevel(level?: string): string | null {
   if (!level) return null;
@@ -938,7 +927,7 @@ async function buildListingData(
   const slug = await makeUniqueSlug(supabase, name);
 
   // Photos from Google Places
-  const photoUrls = getPhotoUrls(details.photos, googleApiKey);
+  const photoUrls = await keylessPhotoUrls(details.photos, googleApiKey);
   const heroImage = photoUrls[0] || null;
 
   // Street View as fallback
@@ -946,7 +935,7 @@ async function buildListingData(
   const lng = details.location?.longitude;
   const streetViewUrl =
     lat && lng
-      ? `https://maps.googleapis.com/maps/api/streetview?size=800x400&location=${lat},${lng}&key=${googleApiKey}`
+      ? `https://maps.googleapis.com/maps/api/streetview?size=800x400&location=${lat},${lng}`
       : null;
 
   // Touchless analysis — admin has manually verified before importing,
@@ -1612,7 +1601,11 @@ Deno.serve(async (req: Request) => {
           continue;
         }
 
-        const googlePhotos = getPhotoUrls(details.photos, googleApiKey);
+        const googlePhotos = await keylessPhotoUrls(details.photos, googleApiKey);
+        if (googlePhotos.length === 0) {
+          results.push({ id: listing.id, photos_restored: 0 });
+          continue;
+        }
         // Merge: Google photos first, then keep any existing non-Google photos
         const existingPhotos: string[] = (listing.photos as string[]) || [];
         const googleSet = new Set(googlePhotos);

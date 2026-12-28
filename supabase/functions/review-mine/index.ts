@@ -1,4 +1,6 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { isAdminRequest } from '../_shared/require-admin.ts';
+import { keylessPhotoUrls } from '../_shared/google-photo.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -808,17 +810,6 @@ function extractReviewHighlights(reviews?: PlaceResult['reviews']): string[] {
     .map((r) => r.text!.text.slice(0, 200));
 }
 
-function getPhotoUrls(
-  photos: Array<{ name: string; widthPx: number; heightPx: number }> | undefined,
-  googleApiKey: string,
-): string[] {
-  if (!photos?.length) return [];
-  return photos.slice(0, 10).map(
-    (p) =>
-      `https://places.googleapis.com/v1/${p.name}/media?maxHeightPx=800&maxWidthPx=1200&key=${googleApiKey}`,
-  );
-}
-
 /**
  * Build a complete listing data object from Google Place details.
  * Used for the prospect action to create new listings.
@@ -859,14 +850,14 @@ async function buildListingData(
 
   const hours = parseHours(details.regularOpeningHours);
   const slug = await makeUniqueSlug(supabase, name);
-  const photoUrls = getPhotoUrls(details.photos, googleApiKey);
+  const photoUrls = await keylessPhotoUrls(details.photos, googleApiKey);
   const heroImage = photoUrls[0] || null;
 
   const lat = details.location?.latitude;
   const lng = details.location?.longitude;
   const streetViewUrl =
     lat && lng
-      ? `https://maps.googleapis.com/maps/api/streetview?size=800x400&location=${lat},${lng}&key=${googleApiKey}`
+      ? `https://maps.googleapis.com/maps/api/streetview?size=800x400&location=${lat},${lng}`
       : null;
 
   const amenities = inferAmenities(name, details.types || []);
@@ -981,6 +972,13 @@ async function syncFiltersForListing(
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') {
     return new Response(null, { headers: corsHeaders });
+  }
+
+  if (!(await isAdminRequest(req))) {
+    return new Response(
+      JSON.stringify({ error: 'Please sign in to the admin.' }),
+      { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
+    );
   }
 
   try {

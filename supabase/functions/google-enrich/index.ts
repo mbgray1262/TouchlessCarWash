@@ -1,4 +1,5 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { keylessPhotoUrl } from '../_shared/google-photo.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -420,8 +421,8 @@ async function enrichListing(
     // First Google photo URL
     if (details.photos && details.photos.length > 0) {
       const photoName = details.photos[0].name;
-      const photoUrl = `https://places.googleapis.com/v1/${photoName}/media?maxHeightPx=1200&maxWidthPx=1600&key=${apiKey}`;
-      setIfEmpty('google_photo_url', photoUrl);
+      const photoUrl = await keylessPhotoUrl(photoName, apiKey, 1600, 1200);
+      if (photoUrl) setIfEmpty('google_photo_url', photoUrl);
     }
 
     // Google photos count

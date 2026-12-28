@@ -10,6 +10,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { supabase, type BlogPost } from '@/lib/supabase';
+import { adminHeaders } from '@/lib/admin-fetch';
 
 interface BlogEditorProps {
   post?: BlogPost;
@@ -168,7 +169,7 @@ export function BlogEditor({ post }: BlogEditorProps) {
     try {
       const res = await fetch('/api/generate-blog-draft', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: await adminHeaders(),
         body: JSON.stringify({
           topic: aiTopic,
           keywords: aiKeywords,

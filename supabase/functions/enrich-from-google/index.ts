@@ -97,8 +97,20 @@ async function fetchDetails(placeId: string, key: string): Promise<PlaceDetails 
   return d.status === 'OK' ? (d.result as PlaceDetails) : null;
 }
 
-function photoUrl(photoRef: string, key: string, maxW = 1200): string {
-  return `https://maps.googleapis.com/maps/api/place/photo?maxwidth=${maxW}&photo_reference=${photoRef}&key=${key}`;
+// Google answers with a redirect to the picture's own keyless address. Save that,
+// never the request URL: it has our API key in it and listings are public.
+async function photoUrl(photoRef: string, key: string, maxW = 1200): Promise<string | null> {
+  try {
+    const res = await fetch(
+      `https://maps.googleapis.com/maps/api/place/photo?maxwidth=${maxW}&photo_reference=${photoRef}&key=${key}`,
+      { redirect: 'manual' },
+    );
+    await res.body?.cancel();
+    const target = res.headers.get('location');
+    return target && !target.includes(key) ? target : null;
+  } catch {
+    return null;
+  }
 }
 
 // Save up to 5 Google reviews as generic (non-touchless-evidence) review_snippets.
@@ -240,8 +252,9 @@ serve(async (req) => {
     }
 
     if (details.photos && details.photos.length > 0) {
-      const urls = details.photos.slice(0, 10).map(p => photoUrl(p.photo_reference, googleKey, 1200));
-      update.google_photo_url = urls[0];
+      const urls = (await Promise.all(details.photos.slice(0, 10).map(p => photoUrl(p.photo_reference, googleKey, 1200))))
+        .filter((u): u is string => u !== null);
+      if (urls[0]) update.google_photo_url = urls[0];
       update.google_photos_count = details.photos.length;
       // Merge into photos array (dedupe)
       const { data: existing } = await supabase.from('listings').select('photos').eq('id', l.id).single();

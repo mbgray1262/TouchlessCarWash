@@ -1,7 +1,7 @@
 // Supabase Edge Function: qa-hero-streetview
 // Helper for hero QA sampling — given a list of listing IDs, returns both the
-// hero URL and a generated Street View static URL (with API key) so we can
-// download both and visually review.
+// hero URL and the Street View pano id. Never return a Google image URL from here:
+// it would carry our API key.
 //
 // Invoke: POST /functions/v1/qa-hero-streetview {"ids": ["uuid1","uuid2",...]}
 
@@ -36,7 +36,6 @@ serve(async (req) => {
 
   const results: Array<Record<string, unknown>> = [];
   for (const l of listings ?? []) {
-    let streetViewUrl: string | null = null;
     let streetViewPanoId: string | null = null;
     if (l.latitude && l.longitude) {
       try {
@@ -46,7 +45,6 @@ serve(async (req) => {
         const meta = await metaRes.json();
         if (meta.status === 'OK' && meta.pano_id) {
           streetViewPanoId = meta.pano_id;
-          streetViewUrl = `https://maps.googleapis.com/maps/api/streetview?size=800x400&pano=${meta.pano_id}&fov=90&key=${googleKey}`;
         }
       } catch { /* swallow */ }
     }
@@ -56,7 +54,6 @@ serve(async (req) => {
       city: l.city,
       state: l.state,
       hero_image: l.hero_image,
-      street_view_url: streetViewUrl,
       pano_id: streetViewPanoId,
       parent_chain: l.parent_chain,
       equipment_brand: l.equipment_brand,

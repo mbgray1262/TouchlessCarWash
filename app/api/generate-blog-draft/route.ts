@@ -1,4 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { requireAdmin } from '@/lib/require-admin';
+
+export const dynamic = 'force-dynamic';
 
 const SYSTEM_PROMPT = `You are a blog writer for Touchless Car Wash Finder, the leading directory of touchless car washes in the United States. Write engaging, informative blog posts that help car owners understand touchless car washing and find the best options for their vehicle.
 
@@ -15,6 +18,9 @@ Guidelines:
 - Use short paragraphs (2-3 sentences max) for readability`;
 
 export async function POST(req: NextRequest) {
+  const denied = await requireAdmin(req);
+  if (denied) return denied;
+
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) {
     return NextResponse.json({ error: 'Anthropic API key not configured.' }, { status: 500 });

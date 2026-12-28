@@ -8,6 +8,7 @@ import {
   RefreshCw, MapPin, ChevronDown, ChevronUp, Map, ThumbsDown,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { adminHeaders } from '@/lib/admin-fetch';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -155,10 +156,7 @@ interface ProspectResult {
 async function callEdgeFunction(action: string, params: Record<string, unknown> = {}) {
   const res = await fetch(`${SUPABASE_URL}/functions/v1/review-mine`, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
-    },
+    headers: { ...(await adminHeaders()), apikey: SUPABASE_ANON_KEY },
     body: JSON.stringify({ action, ...params }),
   });
   if (!res.ok) {

@@ -10,6 +10,7 @@ import { EQUIPMENT_BRANDS } from '../hero-review/types';
 import { useEquipmentVocabulary } from '../hooks/useEquipmentVocabulary';
 import { getChainBrandImage } from '@/lib/chain-brand-images';
 import { getStateSlug, slugify } from '@/lib/constants';
+import { adminHeaders } from '@/lib/admin-fetch';
 
 interface Props {
   listingId: string;
@@ -435,24 +436,19 @@ export function FastCurationModal({ listingId, onClose, onUpdate, onNext, onPrev
           const heading = yawMatch ? yawMatch[1] : '0';
           const panoId = panoidMatch[1];
 
-          // Get a signed high-res Street View URL via edge function (unlocks 2048x2048)
-          const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-          const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-          let thumbUrl: string;
-          try {
-            const params = new URLSearchParams({ pano: panoId, heading, pitch: '0', fov: '90' });
-            const res = await fetch(`${supabaseUrl}/functions/v1/streetview-signed?${params}`, {
-              headers: supabaseAnonKey ? { Authorization: `Bearer ${supabaseAnonKey}` } : {},
-            });
-            const data = await res.json();
-            const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || '';
-            thumbUrl = data.url ?? `https://maps.googleapis.com/maps/api/streetview?size=1600x1200&pano=${panoId}&heading=${heading}&pitch=0&key=${apiKey}`;
-          } catch {
-            const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || '';
-            thumbUrl = `https://maps.googleapis.com/maps/api/streetview?size=1600x1200&pano=${panoId}&heading=${heading}&pitch=0&key=${apiKey}`;
+          // The server fetches and stores the picture so our Google key never reaches the browser.
+          const res = await fetch('/api/admin/streetview-capture', {
+            method: 'POST',
+            headers: await adminHeaders(),
+            body: JSON.stringify({ pano: panoId, heading: parseFloat(heading) }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || !data.url) {
+            alert(data.error ?? 'Could not load that Street View picture.');
+            return;
           }
 
-          addCapture(panoId, parseFloat(heading), thumbUrl);
+          addCapture(panoId, parseFloat(heading), data.url);
           setPasteValue('');
           setPasteOpen(false);
           setPasteLoading(false);

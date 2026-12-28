@@ -1,7 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { requireAdmin } from '@/lib/require-admin';
+
+export const dynamic = 'force-dynamic';
 
 export async function POST(request: NextRequest) {
+  const denied = await requireAdmin(request);
+  if (denied) return denied;
+
   try {
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
     const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
@@ -19,26 +25,21 @@ export async function POST(request: NextRequest) {
     // Fetch all listings with their current data
     const { data: listings, error: fetchErr } = await supabase
       .from('listings')
-      .select('id, hero_image, hero_image_source, photos, street_view_url, latitude, longitude')
+      .select('id, hero_image, hero_image_source, photos, street_view_url')
       .in('id', listing_ids);
 
     if (fetchErr) {
       return NextResponse.json({ error: fetchErr.message }, { status: 500 });
     }
 
-    const googleApiKey = process.env.GOOGLE_PLACES_API_KEY;
     const results: Array<{ id: string; status: string; detail?: string }> = [];
 
     for (const listing of listings ?? []) {
-      let streetViewUrl = listing.street_view_url as string | null;
-
-      // Generate street view URL from lat/lng if not available
-      if (!streetViewUrl && listing.latitude && listing.longitude && googleApiKey) {
-        streetViewUrl = `https://maps.googleapis.com/maps/api/streetview?size=800x400&location=${listing.latitude},${listing.longitude}&key=${googleApiKey}`;
-      }
+      // Never build a Google URL here: it would put our API key in a public listing.
+      const streetViewUrl = listing.street_view_url as string | null;
 
       if (!streetViewUrl) {
-        results.push({ id: listing.id, status: 'skipped', detail: 'No street view URL and no coordinates available' });
+        results.push({ id: listing.id, status: 'skipped', detail: 'No street view URL available' });
         continue;
       }
 

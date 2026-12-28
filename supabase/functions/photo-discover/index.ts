@@ -516,30 +516,6 @@ async function fetchWebsitePhotos(websiteUrl: string): Promise<CandidatePhoto[]>
   } catch { return []; }
 }
 
-// ── Street View thumbnail ────────────────────────────────────────────────────
-async function fetchStreetViewThumbnail(
-  lat: number, lng: number, apiKey: string,
-): Promise<CandidatePhoto | null> {
-  try {
-    const metaRes = await fetch(
-      `https://maps.googleapis.com/maps/api/streetview/metadata?location=${lat},${lng}&key=${apiKey}`,
-      { signal: AbortSignal.timeout(5000) },
-    );
-    if (!metaRes.ok) return null;
-    const meta = await metaRes.json();
-    if (meta.status !== 'OK' || !meta.pano_id) return null;
-
-    const thumbUrl = `https://maps.googleapis.com/maps/api/streetview?size=640x640&pano=${meta.pano_id}&heading=0&pitch=0&fov=90&key=${apiKey}`;
-
-    return {
-      url: thumbUrl,
-      source: 'street_view',
-      label: 'Street View',
-      streetviewPano: `${meta.pano_id}:0`,
-    };
-  } catch { return null; }
-}
-
 // ── Main handler ─────────────────────────────────────────────────────────────
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
@@ -573,13 +549,12 @@ Deno.serve(async (req) => {
 
   // Fire all sources in parallel
   // Google Places API (paid) and Street View API (paid) are DISABLED — use free sources only
-  const [yelpPhotos, googleMaps, googlePlaces, bingSearch, websitePhotos, streetView] = await Promise.allSettled([
+  const [yelpPhotos, googleMaps, googlePlaces, bingSearch, websitePhotos] = await Promise.allSettled([
     fetchYelpPhotos(listing.name, listing.city, listing.state),
     listing.google_place_id ? fetchGoogleMapsPhotos(listing.google_place_id, listing.name, listing.city, listing.state) : Promise.resolve([]),
     Promise.resolve([]), // Google Places API DISABLED (paid)
     Promise.resolve([]), // Generic Bing search DISABLED — returned too many irrelevant photos
     listing.website ? fetchWebsitePhotos(listing.website) : Promise.resolve([]),
-    Promise.resolve(null), // Street View API DISABLED (paid)
   ]);
 
   // Collect existing photos
@@ -658,9 +633,6 @@ Deno.serve(async (req) => {
   addPhotos(bingSearch.status === 'fulfilled' ? bingSearch.value : []);
   addPhotos(websitePhotos.status === 'fulfilled' ? websitePhotos.value : []);
 
-  const svResult = streetView.status === 'fulfilled' ? streetView.value : null;
-  if (svResult) addPhotos([svResult]);
-
   // Validate all external candidates in parallel (HEAD check for real images)
   const validationResults = await Promise.all(allCandidates.map(p => validatePhoto(p)));
   const validCandidates = allCandidates.filter((_, i) => validationResults[i]);
@@ -686,7 +658,7 @@ Deno.serve(async (req) => {
       google_search: 0, // Removed — wasn't working (Google blocks server scraping)
       bing_search: bingCount,
       website: websiteCount,
-      street_view: svResult ? 1 : 0,
+      street_view: 0,
     },
     listing: {
       name: listing.name,
