@@ -16,7 +16,8 @@ SUPABASE_BASE = "https://gteqijdpqjmgxfnyuhvy.supabase.co"
 ANON_KEY = "sb_publishable_rW8NNm3WZPwVo9oHI5jMBA__El13huw"
 
 # DataForSEO HTTP Basic Auth (already base64-encoded: email:password)
-DATAFORSEO_KEY = "bWljaGFlbEB0b3VjaGxlc3NjYXJ3YXNoZmluZGVyLmNvbTo0ZTQyOWQxMjdhOTExZDdh"
+import os
+DATAFORSEO_KEY = os.environ.get('DATAFORSEO_KEY', '')
 
 # ─── Step 1: Grab a few touchless listings with google_place_id from DB ────────
 

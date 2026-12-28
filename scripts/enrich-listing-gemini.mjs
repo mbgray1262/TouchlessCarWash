@@ -28,7 +28,7 @@ const env = readFileSync('.env.local', 'utf-8').split('\n').reduce((acc, line) =
   return acc;
 }, {});
 
-const GEMINI_API_KEY = process.env.GEMINI_API_KEY || 'AIzaSyAztKcb7YXWl0qtlxVL35oBJM9doM1Jaho';
+const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
 const SUPABASE_URL = env.NEXT_PUBLIC_SUPABASE_URL;
 const SUPABASE_SERVICE_KEY = env.SUPABASE_SERVICE_ROLE_KEY;
 const GOOGLE_MAPS_API_KEY = env.GOOGLE_PLACES_API_KEY;

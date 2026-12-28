@@ -15,7 +15,7 @@ ssl_ctx = ssl.create_default_context()
 ssl_ctx.check_hostname = False
 ssl_ctx.verify_mode = ssl.CERT_NONE
 
-DATAFORSEO_KEY = 'bWljaGFlbEB0b3VjaGxlc3NjYXJ3YXNoZmluZGVyLmNvbTo0ZTQyOWQxMjdhOTExZDdh'
+DATAFORSEO_KEY = os.environ.get('DATAFORSEO_KEY', '')
 OPENMART_KEY   = 'FG3HdmtmpTAPwj8AXE_ZD7BFxdvMakFP2xDPsLV92YU'
 SUPABASE_URL   = 'https://gteqijdpqjmgxfnyuhvy.supabase.co'
 SUPABASE_ANON  = 'sb_publishable_rW8NNm3WZPwVo9oHI5jMBA__El13huw'
