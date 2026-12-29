@@ -3,9 +3,9 @@ import { permanentRedirect } from 'next/navigation';
 import { ChevronRight, MapPin, Trophy } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { LISTING_CARD_COLUMNS, type Listing } from '@/lib/supabase';
-import { publicListings, publicListingsCount } from '@/lib/public-listings';
+import { publicListings } from '@/lib/public-listings';
 import { getStateName, getStateSlug, slugify } from '@/lib/constants';
-import { CHAINS, getChainBySlug, renderChainDescription } from '@/lib/chains';
+import { CHAINS, getChainBySlug, renderChainDescription, chainTouchlessAnswer } from '@/lib/chains';
 import { getChainHeroImage } from '@/lib/chain-brand-images';
 import { getChainBadgeClaims } from '@/lib/chain-rankings';
 import { ListingCard } from '@/components/ListingCard';
@@ -44,9 +44,10 @@ export async function generateMetadata({ params }: ChainPageProps): Promise<Meta
   const chain = getChainBySlug(params.slug);
   if (!chain) return { title: 'Not Found' };
 
-  const { count } = await publicListingsCount().eq('parent_chain', chain.name);
-
-  const total = count || 0;
+  const { data: stateRows } = await publicListings('state').eq('parent_chain', chain.name).limit(1000);
+  const rows = (stateRows ?? []) as unknown as { state: string }[];
+  const total = rows.length;
+  const stateNames = Array.from(new Set(rows.map((r) => r.state))).map((c) => getStateName(c) || c);
   const now = new Date();
   const month = now.toLocaleString('en-US', { month: 'long' });
   const year = now.getFullYear();
@@ -60,7 +61,7 @@ export async function generateMetadata({ params }: ChainPageProps): Promise<Meta
   // question, but the title doesn't match the query phrasing. This re-
   // leads it to capture that intent directly.
   const title = `Is ${chain.name} Touchless? Wash Types & Locations (${month} ${year})`;
-  const description = `Is ${chain.name} a touchless car wash? Yes — find all ${total} verified ${chain.name} touchless locations with maps, ratings, hours, and wash type details.`;
+  const description = `${chainTouchlessAnswer(chain, total, stateNames)} See addresses, hours, ratings and what customers say.`;
 
   // Thin chain hubs (very few approved touchless locations) get noindexed.
   // The chain template's content is mostly a list of locations — when there
@@ -254,6 +255,21 @@ export default async function ChainPage({ params }: ChainPageProps) {
       <div className="container mx-auto px-4 max-w-6xl py-8">
         {/* Description */}
         <div className="bg-blue-50 rounded-xl p-6 mb-8">
+          <h2 className="text-xl font-bold text-foreground mb-2">Is {chain.name} touchless?</h2>
+          <p className="text-lg text-foreground font-medium leading-relaxed mb-2">
+            {chainTouchlessAnswer(chain, totalCount, stateGroups.map((sg) => sg.name))}
+          </p>
+          {stateGroups.length > 2 && (
+            <p className="text-gray-700 leading-relaxed mb-2">
+              The most are in {stateGroups.slice(0, 3).map((sg) => `${sg.name} (${sg.count})`).join(', ')}.
+            </p>
+          )}
+          {chain.someLocations && (
+            <p className="text-gray-700 leading-relaxed mb-2">
+              Other {chain.name} locations may not have a touchless wash. Check that the location is
+              listed below, or look for &ldquo;touchless&rdquo; or &ldquo;touch free&rdquo; at the wash entrance.
+            </p>
+          )}
           <p className="text-gray-700 leading-relaxed">{renderChainDescription(chain.description, totalCount)}</p>
         </div>
 
@@ -353,7 +369,7 @@ export default async function ChainPage({ params }: ChainPageProps) {
 
         {/* Footer note */}
         <p className="text-sm text-muted-foreground text-center mt-8">
-          Last updated {month} {year}. All locations verified as touchless/brushless.
+          Last updated {month} {year}. Only touchless locations are listed.
         </p>
       </div>
     </div>
