@@ -10,7 +10,8 @@ SECRETS_SCAN_SMART_DETECTION_ENABLED = "false"
 [[plugins]]
 package = "@netlify/plugin-nextjs"
 
-# Listing detail pages: cache at CDN edge for 60s, serve stale up to 24h while revalidating.
+# NOTE: Next.js pages ignore this header. The runtime sends its own, taken from each page's
+# `export const revalidate` (24h for listing pages, 1h for state and city pages).
 # purgeCache() in /api/revalidate instantly clears these when admins make edits.
 [[headers]]
   for = "/state/*"

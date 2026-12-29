@@ -158,7 +158,7 @@ async function apply() {
   }
   const hidden = [];
   for (const x of p.hide.filter(x => !ok.has(x.id))) if (await patch(x.id, { is_approved: false, business_status: 'CLOSED_PERMANENTLY', crawl_notes: [before[x.id].crawl_notes, `[${today}] Hidden: Google Maps shows permanently closed; no wash found operating at the address.`].filter(Boolean).join(' | ') })) hidden.push(before[x.id]);
-  // Listing pages renew themselves hourly; only push the ones people would notice.
+  // Listing pages renew themselves daily; only push the ones people would notice.
   const paths = new Set([...hidden, ...touched.slice(0, 60)].flatMap(r => STATES[r.state] && r.city ? [`${cityPath(r)}/${r.slug}`] : [])); hidden.slice(0, 1).forEach(r => { paths.add(cityPath(r)); paths.add('/state/' + STATES[r.state]); });
   const st = {}; await pool([...paths], 3, async x => { const s = await refresh(x); st[s] = (st[s] || 0) + 1; });
   const check = {}; await pool([...hidden.slice(0, 20), ...touched.slice(0, 20)].filter(r => STATES[r.state] && r.city), 4, async r => { const s = (await retry(SITE + `${cityPath(r)}/${r.slug}`, { redirect: 'manual' })).status, k = (hidden.includes(r) ? 'hidden page ' : 'live page ') + s; check[k] = (check[k] || 0) + 1; });

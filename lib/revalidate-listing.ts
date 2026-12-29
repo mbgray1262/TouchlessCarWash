@@ -8,7 +8,7 @@ import { US_STATES, slugify } from '@/lib/constants';
  *
  * Root cause it addresses: getListing() in the listing detail route reads the
  * `listings` row via a Next-tagged fetch (see app/.../listing-data.ts). Next
- * caches that fetch in its Data Cache for the route's 1h ISR window. On ISR
+ * caches that fetch in its Data Cache for the route's ISR window (24h). On ISR
  * regeneration the page re-reads the CACHED is_touchless=true and re-renders a
  * 200 "Touchless Verified" page — even after an admin reverted the row in the
  * DB. revalidatePath() alone busts the rendered route cache but NOT the fetch

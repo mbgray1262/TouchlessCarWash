@@ -307,9 +307,7 @@ export function buildFAQs(listing: Listing, hours: Record<string, string> | null
 
   // 2. Hours (conditional)
   if (hours && Object.keys(hours).length > 0) {
-    const todayKey = getTodayKey();
-    const todayLabel = DAY_LABELS[todayKey];
-    const todayHours = hours[todayKey];
+    // No "today" line: the page is cached for a day, so it would name the wrong day.
     const hoursSummary = DAY_ORDER.filter((d) => hours[d]).map((d) => `${DAY_LABELS[d]}: ${hours[d]}`).join(' | ');
     let hoursNote = '';
     const hoursNotes = asArray(listing.extracted_data?.hours_notes);
@@ -318,7 +316,7 @@ export function buildFAQs(listing: Listing, hours: Record<string, string> | null
     }
     faqs.push({
       q: `What are the hours for ${listing.name}?`,
-      a: `${listing.name} hours: ${hoursSummary}.${todayHours ? ` Today (${todayLabel}): ${todayHours}.` : ''}${hoursNote}`,
+      a: `${listing.name} hours: ${hoursSummary}.${hoursNote}`,
     });
   }
 

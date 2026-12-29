@@ -31,7 +31,7 @@ export async function getListing(slug: string): Promise<Listing | null> {
   // page re-served a live 200 for a wash an admin had already reverted. With
   // the tag, admin visibility edits call revalidateTag(listingTag(slug)) (see
   // lib/revalidate-listing.ts) to evict THIS entry immediately, so the next
-  // render reads fresh flags and 308s. `revalidate: 3600` keeps the steady-
+  // render reads fresh flags and 308s. `revalidate: 86400` keeps the steady-
   // state cache lifetime identical to the route's ISR window (no extra compute).
   const url = `${SUPABASE_URL}/rest/v1/listings?slug=eq.${encodeURIComponent(slug)}&select=*&limit=1`;
   const res = await fetch(url, {
@@ -39,7 +39,7 @@ export async function getListing(slug: string): Promise<Listing | null> {
       apikey: SUPABASE_ANON_KEY,
       Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
     },
-    next: { tags: [listingTag(slug)], revalidate: 3600 },
+    next: { tags: [listingTag(slug)], revalidate: 86400 },
   });
   if (!res.ok) return null;
   const rows = (await res.json()) as Listing[];
