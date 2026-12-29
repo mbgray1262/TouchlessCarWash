@@ -30,6 +30,9 @@ Sources: Kwik Trip's official wash list, Johnny's Markets, Terrible's, OpenStree
 
 - "promising" is a lead, not proof. Add it only with a chain list, or a customer or sign naming a touchless wash.
 - A map tag alone is not enough: most turn out to be self-serve bays.
+- Check "self-serve" leads for a touchless bay too: look at the photos (signs, price board), and search the reviews for
+  "touch" in Michael's signed-in Chrome. 3 of 36 had one in December 2026.
+- Photos: `scripts/maps_gallery.py <place ids>`; look at every one before using it.
 - Read `crawl_notes` before restoring a hidden row. A person may have ruled it out, or it may be a merged duplicate.
 - Publish only when complete: right address and position, place id, real photo, amenities, description.
 - Chain pages with fewer than two touchless reviews are kept out of search results by `lib/listing-quality.ts`. Expected.
