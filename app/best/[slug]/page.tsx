@@ -8,7 +8,7 @@ import { supabase, type Listing, type ReviewSnippet } from '@/lib/supabase';
 import { getStateSlug, slugify } from '@/lib/constants';
 import { METRO_AREAS, getMetroBySlug, haversineDistance, type MetroArea } from '@/lib/metro-areas';
 import { getMetroListings, getRankedMetroListings } from '@/lib/metro-queries';
-import { earnsTrophy } from '@/lib/metro-scoring';
+import { earnsTrophy, moreLikedWashes, MIN_TROPHY_RATING, MIN_TROPHY_REVIEWS } from '@/lib/metro-scoring';
 import { tssTier } from '@/lib/touchless-satisfaction';
 import { METRO_CONTENT, buildExpertGuide } from '@/lib/metro-content';
 import { OpenStatusBadge } from '@/components/OpenStatusBadge';
@@ -253,6 +253,8 @@ export default async function BestOfMetroPage({ params }: BestOfPageProps) {
     permanentRedirect(stateSlug ? `/state/${stateSlug}?from=no-winners` : '/best?from=no-winners');
   }
 
+  const moreLiked = moreLikedWashes<Listing>(allListings, topListings);
+
   // Fetch review snippets for top listings
   const topIds = topListings.map((l) => l.id);
   const reviewSnippets = await getReviewSnippetsForListings(topIds);
@@ -432,7 +434,7 @@ export default async function BestOfMetroPage({ params }: BestOfPageProps) {
               {crowns && <Trophy className="w-5 h-5 text-yellow-400" />}
             </div>
             <h1 className="text-3xl md:text-5xl font-bold leading-tight mb-4">
-              {count} {superlative} Touchless & Brushless Car Washes in the {metro.name} Area ({year})
+              {count > 1 && `${count} `}{superlative} Touchless & Brushless Car Washes in the {metro.name} Area ({year})
             </h1>
             <p className="text-lg text-blue-100 leading-relaxed max-w-2xl mx-auto">
               Ranked by our Touchless Satisfaction Score, paint safety, and customer reviews.
@@ -473,7 +475,7 @@ export default async function BestOfMetroPage({ params }: BestOfPageProps) {
                     {topPick.rating > 0 && ` (${Number(topPick.rating).toFixed(1)} stars${topPick.review_count > 0 ? `, ${topPick.review_count.toLocaleString()} reviews` : ''})`}.
                   </>
                 )}
-                {avgTopRating > 0 && (
+                {avgTopRating > 0 && count > 1 && (
                   <> The top {count} locations average <strong>{avgTopRating.toFixed(1)} stars</strong>.</>
                 )}
               </p>
@@ -533,10 +535,10 @@ export default async function BestOfMetroPage({ params }: BestOfPageProps) {
         <section className="py-12 px-4 bg-white" aria-labelledby="ranked-listings-heading">
           <div className="container mx-auto max-w-4xl">
             <h2 id="ranked-listings-heading" className="text-2xl font-bold text-[#0F2744] mb-2">
-              Top {count} Touchless Car Washes in the {metro.name} Area
+              {count > 1 ? `Top ${count} Touchless Car Washes` : 'Top-Ranked Touchless Car Wash'} in the {metro.name} Area
             </h2>
             <p className="text-gray-500 mb-6">
-              Our highest-ranked picks from across the metro. Looking for washes in one
+              {count > 1 ? 'Our highest-ranked picks' : 'Our highest-ranked pick'} from across the metro. Looking for washes in one
               specific town? Jump to the{' '}
               <a href="#all-area-washes" className="text-[#0F2744] font-medium hover:underline">
                 full city-by-city list
@@ -709,6 +711,64 @@ export default async function BestOfMetroPage({ params }: BestOfPageProps) {
           </div>
         </section>
 
+        {/* Well-liked washes that miss the ranking's Google rating / review-count bar.
+            Unranked on purpose: no numbers, medals or trophies here. */}
+        {moreLiked.length > 0 && (
+          <section className="pb-12 px-4 bg-white" aria-labelledby="more-liked-heading">
+            <div className="container mx-auto max-w-4xl">
+              <h2 id="more-liked-heading" className="text-2xl font-bold text-[#0F2744] mb-2">
+                More Touchless Washes Customers Like
+              </h2>
+              <p className="text-gray-500 mb-6">
+                Our ranking only includes washes with a Google rating of {MIN_TROPHY_RATING.toFixed(1)} or higher and at
+                least {MIN_TROPHY_REVIEWS} reviews. {moreLiked.length === 1 ? 'This one misses' : 'These miss'} that bar,
+                but customers rate the touchless wash itself well.
+              </p>
+              <ul className="grid sm:grid-cols-2 gap-4">
+                {moreLiked.map((l) => {
+                  const t = tssTier(l.touchless_satisfaction_score!);
+                  return (
+                    <li key={l.id}>
+                      <Link
+                        href={`/state/${getStateSlug(l.state)}/${slugify(l.city)}/${l.slug}`}
+                        className="group flex h-full flex-col rounded-2xl border border-gray-200 bg-white p-5 hover:border-[#22C55E] hover:shadow-md transition-all"
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <h3 className="font-bold text-[#0F2744] group-hover:text-[#22C55E] transition-colors">{l.name}</h3>
+                          <span className="flex items-center gap-1 shrink-0 text-sm">
+                            <Star className="w-4 h-4 text-yellow-400 fill-yellow-400" />
+                            <span className="font-bold text-[#0F2744]">{Number(l.rating).toFixed(1)}</span>
+                            {l.review_count > 0 && <span className="text-gray-400">({l.review_count})</span>}
+                          </span>
+                        </div>
+                        <p className="flex items-center gap-1.5 text-sm text-gray-500 mt-1 mb-3">
+                          <MapPin className="w-3.5 h-3.5 shrink-0" />
+                          {l.city}, {l.state}
+                          {l.latitude != null && l.longitude != null && (
+                            <span className="text-gray-400">
+                              · {haversineDistance(metro.lat, metro.lng, l.latitude, l.longitude).toFixed(1)} mi
+                            </span>
+                          )}
+                        </p>
+                        <span
+                          className="mt-auto inline-flex items-center gap-1.5 self-start text-xs font-bold pl-1 pr-2.5 py-1 rounded-full border"
+                          style={{ color: t.color, backgroundColor: t.bg, borderColor: `${t.color}33` }}
+                          title="Touchless Satisfaction Score — based on touchless-specific reviews"
+                        >
+                          <span className="inline-flex items-center justify-center w-5 h-5 rounded-full text-white text-[11px] font-bold" style={{ backgroundColor: t.arc }}>
+                            {l.touchless_satisfaction_score}
+                          </span>
+                          {t.label} · Touchless Satisfaction
+                        </span>
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          </section>
+        )}
+
         {/* All washes in the area, grouped by city */}
         {cityGroups.length > 0 && (
           <section id="all-area-washes" className="py-12 px-4 bg-gray-50 border-t border-gray-100 scroll-mt-4" aria-labelledby="all-area-heading">
@@ -752,12 +812,12 @@ export default async function BestOfMetroPage({ params }: BestOfPageProps) {
                     </div>
                     <ul className="grid sm:grid-cols-2 gap-3">
                       {g.listings.map((l) => (
-                        <li key={l.id}>
+                        <li key={l.id} className="min-w-0">
                           <Link
                             href={`/state/${getStateSlug(l.state)}/${slugify(l.city)}/${l.slug}`}
                             className="group flex items-center justify-between gap-3 bg-white rounded-xl border border-gray-200 shadow-sm px-4 py-3 hover:border-[#22C55E] hover:shadow-md transition-all"
                           >
-                            <span className="truncate font-medium text-[15px] text-[#0F2744] group-hover:text-[#22C55E] transition-colors">
+                            <span className="min-w-0 truncate font-medium text-[15px] text-[#0F2744] group-hover:text-[#22C55E] transition-colors">
                               {l.name}
                             </span>
                             <span className="flex items-center gap-2 shrink-0">

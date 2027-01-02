@@ -183,6 +183,24 @@ export function rankMetroListings<T extends Listing>(
   return [...podium, ...byScore(rest, true)].slice(0, topN);
 }
 
+export const MIN_MORE_LIKED_RATING = 3.5;
+
+/**
+ * Washes for the "More touchless washes customers like" section under a short ranking:
+ * a "Good" or better touchless score, but not trophy-eligible (Google rating under 4.0 or
+ * fewer than 20 reviews). Never ranked and never given an award badge. Fills the page up
+ * to topN washes in total, best touchless score first.
+ */
+export function moreLikedWashes<T extends Listing>(listings: T[], ranked: T[], topN = 10): T[] {
+  const shown = new Set(ranked.map((l) => l.id));
+  return listings
+    .filter((l) =>
+      !shown.has(l.id) && !isTrophyEligible(l) && earnsTrophy(l) && (l.rating ?? 0) >= MIN_MORE_LIKED_RATING)
+    .sort((a, b) =>
+      b.touchless_satisfaction_score! - a.touchless_satisfaction_score! || (b.rating ?? 0) - (a.rating ?? 0))
+    .slice(0, Math.max(0, topN - ranked.length));
+}
+
 /**
  * Score and rank an array of listings. Returns top N sorted by score.
  */
